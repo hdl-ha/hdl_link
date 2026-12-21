@@ -16,6 +16,6 @@
 
 ## Checklist
 
-- [ ] `python test scripts` in `tests/` still pass
 - [ ] `node --check custom_components/hdl_link/frontend/hdl-link-room-card.js` passes
-- [ ] No comments left in code; notes moved to `docs/迭代与修改记录.md`
+- [ ] Hassfest and HACS checks are green
+- [ ] No comments left in code

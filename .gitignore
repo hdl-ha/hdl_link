@@ -1,7 +1,10 @@
-tools/*.log
 __pycache__/
 *.pyc
 .pytest_cache/
+
+/docs/
+/tests/
+/tools/
 
 # 云端签名凭据（放 HA 配置目录，不入库）
 hdl_link_cloud.json

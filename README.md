@@ -4,7 +4,6 @@
 
 [![Hassfest](https://github.com/hdl-ha/hdl_link/actions/workflows/hassfest.yaml/badge.svg)](https://github.com/hdl-ha/hdl_link/actions/workflows/hassfest.yaml)
 [![HACS](https://github.com/hdl-ha/hdl_link/actions/workflows/hacs.yaml/badge.svg)](https://github.com/hdl-ha/hdl_link/actions/workflows/hacs.yaml)
-[![Tests](https://github.com/hdl-ha/hdl_link/actions/workflows/tests.yaml/badge.svg)](https://github.com/hdl-ha/hdl_link/actions/workflows/tests.yaml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 把 HDL 网关下的灯光、窗帘、空调、地暖、传感器与场景接入 Home Assistant，直接在 HA 里看状态、下控制。
@@ -99,5 +98,6 @@ Apache License 2.0，见 [LICENSE](LICENSE)。
 ## 参与开发
 
 - 提交问题前请先读本手册，并在 issue 里带上 HA 版本、集成版本与 `custom_components.hdl_link` 的日志。
-- 改动代码的约定：代码里不留注释与文档字符串，说明性内容统一写进 [`docs/迭代与修改记录.md`](docs/迭代与修改记录.md)。
-- 本地校验：`tests/` 下的脚本可用 `PYTHONPATH=. python tests/test_xxx.py` 单独运行，前端卡片用 `node --check` 做语法检查。
+- 仓库只发布集成本体：开发备注与本地校验脚本不随仓库分发，release 包里只有 `custom_components/hdl_link`、`hacs.json` 与许可文件。
+- 改动代码的约定：代码里不留注释与文档字符串，改动说明由维护者在本地维护。
+- 提交前至少跑 `node --check custom_components/hdl_link/frontend/hdl-link-room-card.js`，并确认 Hassfest 与 HACS 两个检查为绿。
