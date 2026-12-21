@@ -1196,6 +1196,7 @@ class RoomScene {
     try {
       snap = this._perf();
       this.container.dataset.hdlPerf = JSON.stringify(snap);
+      if (typeof window !== 'undefined') window.__hdlPerf = snap;
     } catch (err) {
     }
     this._tp = null;
@@ -2408,15 +2409,22 @@ class RoomScene {
     }
     const runBatch = () => {
       this._mBatchBuildTimer = null;
-      if (!this.renderer) return;
+      if (!this.renderer || this._mBatchOff) return;
+      if (!this.devices || !this.devices.some((d) => d.air)) return;
+      const t0 = performance.now();
       this._buildMotionBatches();
+      this._mBatchMs = Math.round(performance.now() - t0);
+      if (this._mBatchMs > 140) {
+        this._mBatchOff = true;
+        this._dropMotionBatches();
+      }
     };
     if (typeof requestIdleCallback === 'function') {
       this._mBatchBuildTimer = setTimeout(() => {
-        this._mBatchIdle = requestIdleCallback(runBatch, { timeout: 1200 });
-      }, 420);
+        this._mBatchIdle = requestIdleCallback(runBatch, { timeout: 3000 });
+      }, 2200);
     } else {
-      this._mBatchBuildTimer = setTimeout(runBatch, 700);
+      this._mBatchBuildTimer = setTimeout(runBatch, 2600);
     }
     const tC = performance.now();
     if (this._tParts) {
