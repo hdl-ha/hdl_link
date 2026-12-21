@@ -1,5 +1,12 @@
 let THREE = null;
 let _threeLoading = null;
+let _warmBooted = (() => {
+  try {
+    return sessionStorage.getItem('hdl_link_warm') === '1';
+  } catch (_e) {
+    return false;
+  }
+})();
 
 const THREE_URL = new URL(
   `./vendor/three.module.min.js${new URL(import.meta.url).search}`,
@@ -356,6 +363,8 @@ const CSS = `
     transition: opacity .26s ease, visibility .26s ease;
   }
   .boot.out { opacity: 0; visibility: hidden; pointer-events: none; }
+  .boot.pre { opacity: 0; visibility: hidden; pointer-events: none; }
+  .boot.failed { opacity: 1; visibility: visible; pointer-events: auto; }
   .boot .bin { display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .boot .bring {
     width: 26px; height: 26px; border-radius: 50%;
@@ -6874,9 +6883,21 @@ class RoomView {
   _bootArm(wait = 12000) {
     if (this._bootTimer) clearTimeout(this._bootTimer);
     if (this._bootHold) clearTimeout(this._bootHold);
+    if (this._bootShow) clearTimeout(this._bootShow);
     this._bootHold = null;
     this._bootGone = false;
     this._bootAt = performance.now();
+    const b = this.el && this.el.boot;
+    if (b) {
+      b.classList.remove('out', 'failed');
+      b.classList.add('pre');
+      if (!_warmBooted) {
+        this._bootShow = setTimeout(() => {
+          this._bootShow = null;
+          if (this.el && this.el.boot) this.el.boot.classList.remove('pre');
+        }, 700);
+      }
+    }
     this._bootTimer = setTimeout(() => this._bootFail(), wait);
   }
 
@@ -6887,7 +6908,11 @@ class RoomView {
     }
     const b = this.el && this.el.boot;
     if (!b || this._bootGone) return;
-    const left = 450 - (performance.now() - (this._bootAt || 0));
+    if (this._bootShow) {
+      clearTimeout(this._bootShow);
+      this._bootShow = null;
+    }
+    const left = _warmBooted ? 0 : 450 - (performance.now() - (this._bootAt || 0));
     if (left > 0) {
       if (!this._bootHold) this._bootHold = setTimeout(() => {
         this._bootHold = null;
@@ -6900,6 +6925,11 @@ class RoomView {
       this._bootHold = null;
     }
     this._bootGone = true;
+    _warmBooted = true;
+    try {
+      sessionStorage.setItem('hdl_link_warm', '1');
+    } catch (_e) {
+    }
     b.classList.remove('failed');
     b.classList.add('out');
     setTimeout(() => b.remove(), 340);
@@ -6924,6 +6954,11 @@ class RoomView {
     }
     const b = this.el && this.el.boot;
     if (!b || this._bootGone) return;
+    if (this._bootShow) {
+      clearTimeout(this._bootShow);
+      this._bootShow = null;
+    }
+    b.classList.remove('pre');
     b.classList.add('failed');
     const bt = b.querySelector('.bt');
     const bs = b.querySelector('.bs');
