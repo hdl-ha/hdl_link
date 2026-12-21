@@ -6,7 +6,7 @@
 [![HACS](https://github.com/hdl-ha/hdl_link/actions/workflows/hacs.yaml/badge.svg)](https://github.com/hdl-ha/hdl_link/actions/workflows/hacs.yaml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-把 HDL 网关下的灯光、窗帘、空调、地暖、传感器与场景接入 Home Assistant，直接在 HA 里看状态、下控制。
+把 HDL 网关下的灯光、窗帘、空调、地暖、传感器与场景接入 Home Assistant，在 HA 中同步状态、下发控制。
 
 纯本地直连：网关侧不用装任何东西，也不依赖云端；网关与 HA 重启后自动恢复。
 
@@ -41,9 +41,6 @@ HA 里只有两层：**功能点**（每个功能点就是一个实体）和**�
 1. HACS 添加自定义存储库 `hdl-ha/hdl_link` 后下载，或把 `custom_components/hdl_link` 整个目录放进 HA 的 `config/custom_components/`；
 2. 重启 Home Assistant；
 3. 设置 → 设备与服务 → 添加集成 → 搜 **HDL LINK**。
-
-无第三方 Python 依赖。
-
 ---
 
 ## 3. 添加与配置
@@ -91,7 +88,7 @@ HA 里只有两层：**功能点**（每个功能点就是一个实体）和**�
 
 Apache License 2.0，见 [LICENSE](LICENSE)。
 
-本集成由 HDL 官方维护，非 Home Assistant 官方集成；HDL 与 HDL LINK 是河东科技（HDL）的商标。
+本集成由 HDL 官方维护。
 
 ---
 
@@ -99,5 +96,4 @@ Apache License 2.0，见 [LICENSE](LICENSE)。
 
 - 提交问题前请先读本手册，并在 issue 里带上 HA 版本、集成版本与 `custom_components.hdl_link` 的日志。
 - 仓库只发布集成本体：开发备注与本地校验脚本不随仓库分发，release 包里只有 `custom_components/hdl_link`、`hacs.json` 与许可文件。
-- 改动代码的约定：代码里不留注释与文档字符串，改动说明由维护者在本地维护。
 - 提交前至少跑 `node --check custom_components/hdl_link/frontend/hdl-link-room-card.js`，并确认 Hassfest 与 HACS 两个检查为绿。

@@ -1,4 +1,28 @@
-import * as THREE from './vendor/three.module.min.js';
+let THREE = null;
+let _threeLoading = null;
+
+const THREE_URL = new URL(
+  `./vendor/three.module.min.js${new URL(import.meta.url).search}`,
+  import.meta.url
+).href;
+
+function loadThree() {
+  if (THREE) return Promise.resolve(THREE);
+  if (!_threeLoading) {
+    _threeLoading = import(THREE_URL)
+      .then((mod) => {
+        THREE = mod;
+        initThreeAssets();
+        _threeLoading = null;
+        return THREE;
+      })
+      .catch((err) => {
+        _threeLoading = null;
+        throw err;
+      });
+  }
+  return _threeLoading;
+}
 
 const WS_GET = 'hdl_link/spatial/get';
 const WS_SET = 'hdl_link/spatial/set';
@@ -565,7 +589,7 @@ function tileTex() {
   return t;
 }
 
-const HALO_TEX = radialTex('rgba(255,255,255,.95)', 'rgba(200,235,255,.28)');
+let HALO_TEX = null;
 function bgGradientTex() {
   const c = document.createElement('canvas');
   c.width = 2;
@@ -581,13 +605,13 @@ function bgGradientTex() {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-const NEON_BG = bgGradientTex();
-const GLOW_TEX = radialTex('rgba(255,255,255,1)', 'rgba(170,235,255,.35)');
-const RING_TEX = ringTex();
-const FLOOR_TEX = floorTex();
-const TILE_TEX = tileTex();
-const WALL_TEX = wallTex();
-const SHADOW_TEX = radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+let NEON_BG = null;
+let GLOW_TEX = null;
+let RING_TEX = null;
+let FLOOR_TEX = null;
+let TILE_TEX = null;
+let WALL_TEX = null;
+let SHADOW_TEX = null;
 
 const _stdCache = new Map();
 function _stdMake(color, roughness, metalness, o, side) {
@@ -631,12 +655,12 @@ function dropMat(m) {
   if (m && !(m.userData && m.userData.shared)) m.dispose?.();
 }
 
-const WARM = new THREE.Color(0xffb066);
-const COOL = new THREE.Color(0x6ef2ff);
-const OFFLINE = new THREE.Color(0xece9e3);
-const POOL_BASE = new THREE.Color(0xffe6c8);
+let WARM = null;
+let COOL = null;
+let OFFLINE = null;
+let POOL_BASE = null;
 
-const _colorScratch = new THREE.Color();
+let _colorScratch = null;
 
 function _kelvinHex(kelvin) {
   const t = Math.min(40000, Math.max(1000, kelvin)) / 100;
@@ -722,7 +746,24 @@ const SKY_KEYS = [
   { h: 24.0, bg: '#23262c', exp: 0.9, key: 0.62, keyCol: '#a9bcd8', hemi: 0.3, amb: 0.15, fill: 0.18, night: 1 },
 ];
 
-const KEY_LIGHT_DAY = new THREE.Color(0xfff6e8);
+let KEY_LIGHT_DAY = null;
+
+function initThreeAssets() {
+  HALO_TEX = radialTex('rgba(255,255,255,.95)', 'rgba(200,235,255,.28)');
+  NEON_BG = bgGradientTex();
+  GLOW_TEX = radialTex('rgba(255,255,255,1)', 'rgba(170,235,255,.35)');
+  RING_TEX = ringTex();
+  FLOOR_TEX = floorTex();
+  TILE_TEX = tileTex();
+  WALL_TEX = wallTex();
+  SHADOW_TEX = radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+  WARM = new THREE.Color(0xffb066);
+  COOL = new THREE.Color(0x6ef2ff);
+  OFFLINE = new THREE.Color(0xece9e3);
+  POOL_BASE = new THREE.Color(0xffe6c8);
+  _colorScratch = new THREE.Color();
+  KEY_LIGHT_DAY = new THREE.Color(0xfff6e8);
+}
 
 const UI_TOKENS = [
   ['--ui-bg1', '#f7f8f9', '#252a31'],
@@ -6344,6 +6385,9 @@ const EN_PHRASES = [
   ['正在读取空间与设备', 'Reading spaces and devices'],
   ['同步数据加载失败', 'Sync failed'],
   ['检查网关连接后重试', 'Check the gateway and retry'],
+  ['检查网络后重试', 'Check your network and retry'],
+  ['3D 引擎加载失败', 'Failed to load the 3D engine'],
+  ['3D 初始化失败', 'Failed to start 3D'],
   ['重新加载', 'Reload'],
 ];
 const EN_ATTRS = { placeholder: true, title: true, 'aria-label': true };
@@ -6568,9 +6612,47 @@ class RoomView {
 
     this._applyLang();
     this._watchLang();
-    this._bootArm();
+    const hour = new Date().getHours() + new Date().getMinutes() / 60;
+    this._applySkyUi({ night: hour >= 18 || hour < 7 ? 1 : 0 });
+    this.scene = null;
+    this._disposed = false;
+    this._loaded = false;
+    this._bootArm(30000);
 
-    this.scene = new RoomScene(this.el.scene, this.el.labels, {
+    this._buildMenu();
+    this._bindUi();
+    this.el.dcard.querySelector('.dclose').addEventListener('click', () => this._closeDev());
+
+    this.observer = new IntersectionObserver(
+      (entries) => this.scene?.setVisible(entries[0].isIntersecting),
+      { threshold: 0.05 }
+    );
+    this.observer.observe(root);
+
+    this._bootScene();
+  }
+
+  async _bootScene() {
+    try {
+      await loadThree();
+    } catch (err) {
+      this._bootFail('3D 引擎加载失败：' + (err?.message || err));
+      return;
+    }
+    if (this._disposed || this.scene) return;
+    this._bootArm();
+    try {
+      this.scene = this._makeScene();
+    } catch (err) {
+      this._bootFail('3D 初始化失败：' + (err?.message || err));
+      return;
+    }
+    this.scene.showNames = this.showNames;
+    if (this._hass && !this._loaded) this._load();
+  }
+
+  _makeScene() {
+    return new RoomScene(this.el.scene, this.el.labels, {
       onPick: (dev) => {
         this._openDev(dev);
       },
@@ -6596,17 +6678,6 @@ class RoomView {
       },
       onSky: (sky) => this._applySkyUi(sky),
     });
-    this.scene.showNames = this.showNames;
-
-    this._buildMenu();
-    this._bindUi();
-    this.el.dcard.querySelector('.dclose').addEventListener('click', () => this._closeDev());
-
-    this.observer = new IntersectionObserver(
-      (entries) => this.scene.setVisible(entries[0].isIntersecting),
-      { threshold: 0.05 }
-    );
-    this.observer.observe(root);
   }
 
   _applySkyUi(sky) {
@@ -6669,13 +6740,13 @@ class RoomView {
     return Array.from(new Set(out)).sort((a, b) => b.length - a.length);
   }
 
-  _bootArm() {
+  _bootArm(wait = 12000) {
     if (this._bootTimer) clearTimeout(this._bootTimer);
     if (this._bootHold) clearTimeout(this._bootHold);
     this._bootHold = null;
     this._bootGone = false;
     this._bootAt = performance.now();
-    this._bootTimer = setTimeout(() => this._bootFail(), 12000);
+    this._bootTimer = setTimeout(() => this._bootFail(), wait);
   }
 
   _bootDone() {
@@ -6703,7 +6774,7 @@ class RoomView {
     setTimeout(() => b.remove(), 340);
   }
 
-  _bootFail() {
+  _bootFail(text) {
     if (this._bootTimer) {
       clearTimeout(this._bootTimer);
       this._bootTimer = null;
@@ -6718,8 +6789,8 @@ class RoomView {
     const bt = b.querySelector('.bt');
     const bs = b.querySelector('.bs');
     const tr = b.querySelector('.btr');
-    if (bt) bt.textContent = '同步数据加载失败';
-    if (bs) bs.textContent = '检查网关连接后重试';
+    if (bt) bt.textContent = text || '同步数据加载失败';
+    if (bs) bs.textContent = this.scene ? '检查网关连接后重试' : '检查网络后重试';
     if (tr && !tr._bound) {
       tr._bound = true;
       tr.addEventListener('click', () => {
@@ -6727,7 +6798,8 @@ class RoomView {
         b.classList.remove('failed');
         if (bt) bt.textContent = '同步数据加载中…';
         if (bs) bs.textContent = '正在读取空间与设备';
-        this._load();
+        if (this.scene) this._load();
+        else this._bootScene();
       });
     }
   }
@@ -7274,10 +7346,10 @@ class RoomView {
           this._applyLang();
         }
       }
-      this._load();
+      if (this.scene && !this._loaded) this._load();
       return;
     }
-    if (!this.scene.devices.length) return;
+    if (!this.scene || !this.scene.devices.length) return;
     const now = performance.now();
     if (!this._stateAt || now - this._stateAt > 300) {
       this._stateAt = now;
@@ -7290,6 +7362,7 @@ class RoomView {
   }
 
   async _load() {
+    this._loaded = true;
     try {
       const res = await this._ws({ type: WS_GET });
       this._apply(res);
@@ -7306,7 +7379,8 @@ class RoomView {
   }
 
   _apply(res) {
-    if (this.scene) this.scene._tParts = {};
+    if (!this.scene) return;
+    this.scene._tParts = {};
     this._data = res;
     this._sites = res.sites || [];
     this._siteMeta = res.site || {};
@@ -7339,10 +7413,34 @@ class RoomView {
       }
       this._wsMs = 0;
     }
-    const done = () => this._bootDone();
+    const finish = async () => {
+      await this._warmScene();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => requestAnimationFrame(() => this._bootDone()));
+      } else {
+        this._bootDone();
+      }
+    };
     if (!this._bootGone) {
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(done));
-      else done();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(finish);
+      else finish();
+    }
+  }
+
+  async _warmScene() {
+    const sc = this.scene;
+    if (!sc || !sc.renderer) return;
+    try {
+      if (typeof sc.renderer.compileAsync === 'function') {
+        await sc.renderer.compileAsync(sc.scene, sc.camera);
+      } else {
+        sc.renderer.compile(sc.scene, sc.camera);
+      }
+    } catch (_e) {
+    }
+    try {
+      sc.wake(true);
+    } catch (_e) {
     }
   }
 
@@ -8145,9 +8243,18 @@ class RoomView {
   }
 
   dispose() {
+    this._disposed = true;
+    if (this._bootTimer) {
+      clearTimeout(this._bootTimer);
+      this._bootTimer = null;
+    }
+    if (this._bootHold) {
+      clearTimeout(this._bootHold);
+      this._bootHold = null;
+    }
     clearTimeout(this._statusTimer);
     this.observer?.disconnect();
-    this.scene.dispose();
+    this.scene?.dispose();
   }
 }
 

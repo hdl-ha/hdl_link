@@ -95,6 +95,10 @@ def _js_url(front_dir: Path) -> str:
         ver = int((front_dir / FRONTEND_JS).stat().st_mtime)
     except OSError:
         ver = 0
+    try:
+        ver += int((front_dir / "vendor" / "three.module.min.js").stat().st_mtime)
+    except OSError:
+        pass
     return f"{FRONTEND_URL}/{FRONTEND_JS}?v={ver}"
 
 
@@ -110,7 +114,7 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
     front_dir = Path(__file__).parent / "frontend"
     try:
         await hass.http.async_register_static_paths(
-            [StaticPathConfig(FRONTEND_URL, str(front_dir), False)]
+            [StaticPathConfig(FRONTEND_URL, str(front_dir), True)]
         )
     except Exception as err:
         LOGGER.warning("HDL LINK 静态目录注册失败（%s），空间视图将不可用", err)
@@ -196,11 +200,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         while True:
             await asyncio.sleep(HEARTBEAT_INTERVAL)
-            await coordinator.gateway.async_heartbeat()
             try:
-                await coordinator.async_poll_now()
+                if not coordinator.gateway.client.connected:
+                    await coordinator.gateway.async_connect()
+                    await coordinator.async_refresh()
+                await coordinator.gateway.async_heartbeat()
             except Exception as err:
-                LOGGER.warning("周期刷新失败: %s", err)
+                LOGGER.warning("HDL 网关心跳失败，下一轮重试: %s", err)
 
     entry.async_create_background_task(hass, _heartbeat_loop(), f"{DOMAIN}-heartbeat")
 

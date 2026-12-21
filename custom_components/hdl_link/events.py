@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 import time
 from typing import Any
@@ -34,27 +35,74 @@ MODES = ("follow", "action")
 
 
 SAVE_INTERVAL = 3
-_last_save_ts = 0.0
+DATA_BINDING_STORE = "hdl_link_bindings"
 
 
-_MEM_SEEN: dict[str, dict[str, Any]] = {}
+class BindingStore:
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        from homeassistant.helpers.storage import Store
+
+        self.hass = hass
+        self._store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._data: dict[str, Any] | None = None
+        self._dirty = False
+        self._saving = False
+        self._last_save = 0.0
+
+    async def async_load(self) -> dict[str, Any]:
+
+        if self._data is None:
+            try:
+                raw = await self._store.async_load()
+            except Exception as err:
+                LOGGER.warning("读取功能绑定失败: %s", err)
+                raw = None
+            self._data = _normalize_data(raw)
+        return self._data
+
+    def mark_dirty(self) -> None:
+
+        self._dirty = True
+
+    async def async_flush(self, throttle: bool = False) -> None:
+
+        if not self._dirty:
+            return
+        if throttle and time.time() - self._last_save < SAVE_INTERVAL:
+            return
+        if self._saving:
+
+            return
+        self._saving = True
+        try:
+            while self._dirty:
+                self._dirty = False
+                self._last_save = time.time()
+                try:
+                    await self._store.async_save(copy.deepcopy(self._data))
+                except Exception as err:
+                    LOGGER.warning("保存功能绑定失败: %s", err)
+                    self._dirty = True
+                    break
+        finally:
+            self._saving = False
 
 
-async def _store(hass: HomeAssistant):
-    from homeassistant.helpers.storage import Store
+def _bindings(hass: HomeAssistant) -> BindingStore:
 
-    return Store(hass, STORAGE_VERSION, STORAGE_KEY)
+    store = hass.data.get(DATA_BINDING_STORE)
+    if not isinstance(store, BindingStore):
+        store = BindingStore(hass)
+        hass.data[DATA_BINDING_STORE] = store
+    return store
 
 
 def _blank() -> dict[str, Any]:
     return {"sids": {}, "seen": [], "state": {}}
 
 
-async def async_load(hass: HomeAssistant) -> dict[str, Any]:
-    try:
-        data = await (await _store(hass)).async_load()
-    except Exception:
-        return _blank()
+def _normalize_data(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict):
         return _blank()
 
@@ -78,11 +126,9 @@ async def async_load(hass: HomeAssistant) -> dict[str, Any]:
     return data
 
 
-async def async_save(hass: HomeAssistant, data: dict[str, Any]) -> None:
-    try:
-        await (await _store(hass)).async_save(data)
-    except Exception as err:
-        LOGGER.warning("保存功能绑定失败: %s", err)
+async def async_load(hass: HomeAssistant) -> dict[str, Any]:
+
+    return await _bindings(hass).async_load()
 
 
 async def async_set_mapping(
@@ -97,12 +143,14 @@ async def async_set_mapping(
     name: str | None = None,
 ) -> dict[str, Any]:
 
-    data = await async_load(hass)
+    store = _bindings(hass)
+    data = await store.async_load()
     if not sid:
         return {"ok": False, "error": "缺少 sid"}
     if not entity_id:
         rule = data["sids"].pop(sid, None)
-        await async_save(hass, data)
+        store.mark_dirty()
+        await store.async_flush()
         return {"ok": True, "action": "delete", "sid": sid, "removed": bool(rule)}
     if mode not in MODES:
         return {"ok": False, "error": f"未知模式: {mode}"}
@@ -120,22 +168,13 @@ async def async_set_mapping(
         "spk": spk or data["sids"].get(sid, {}).get("spk") or "",
         "name": name or data["sids"].get(sid, {}).get("name") or "",
     }
-    await async_save(hass, data)
+    store.mark_dirty()
+    await store.async_flush()
     return {"ok": True, "action": "set", "sid": sid, "mapping": data["sids"][sid]}
 
 
-def _maybe_dirty(now: int) -> bool:
+def _remember(data: dict[str, Any], sid: str, values: dict[str, str], kind: str) -> str | None:
 
-    global _last_save_ts
-    if now - _last_save_ts >= SAVE_INTERVAL:
-        _last_save_ts = now
-        return True
-    return False
-
-
-def _remember(data: dict[str, Any], sid: str, values: dict[str, str], kind: str) -> bool:
-
-    global _last_save_ts
     seen = data["seen"]
     snapshot = ";".join(f"{k}={v}" for k, v in sorted(values.items()))
     now = int(time.time())
@@ -145,8 +184,7 @@ def _remember(data: dict[str, Any], sid: str, values: dict[str, str], kind: str)
             item["kind"] = kind or item.get("kind") or ""
             item["last_at"] = now
             item["count"] = int(item.get("count") or 0) + 1
-            _MEM_SEEN[sid] = dict(item)
-            return _maybe_dirty(now)
+            return "seen"
     seen.append(
         {
             "sid": sid,
@@ -157,13 +195,11 @@ def _remember(data: dict[str, Any], sid: str, values: dict[str, str], kind: str)
             "count": 1,
         }
     )
-    _MEM_SEEN[sid] = dict(seen[-1])
     if len(seen) > 400:
 
         seen.sort(key=lambda item: int(item.get("last_at") or 0), reverse=True)
         del seen[400:]
-    _last_save_ts = now
-    return True
+    return "new"
 
 
 async def async_handle(
@@ -174,12 +210,14 @@ async def async_handle(
     own_sids: set[str] | None = None,
 ) -> dict[str, Any]:
 
-    data = await async_load(hass)
+    store = _bindings(hass)
+    data = await store.async_load()
     own = own_sids or set()
     LOGGER.debug("HDL 上行批次 kind=%s 条数=%d sids=%s", kind, len(objects),
                  [str((o or {}).get("sid") or "")[-12:] for o in objects if isinstance(o, dict)][:8])
     executed: list[dict[str, Any]] = []
     dirty = False
+    force_save = False
     for obj in objects:
         if not isinstance(obj, dict):
             continue
@@ -195,8 +233,10 @@ async def async_handle(
         if kind != "down" and not is_event and sid in own:
 
             continue
-        if _remember(data, sid, values, kind):
+        mark = _remember(data, sid, values, kind)
+        if mark:
             dirty = True
+            force_save = force_save or mark == "new"
         if not status and not is_event:
             continue
 
@@ -256,7 +296,8 @@ async def async_handle(
                 LOGGER.warning("下发失败 %s → %s: %s", sid, call["service"], err)
 
     if dirty:
-        await async_save(hass, data)
+        store.mark_dirty()
+        await store.async_flush(throttle=not force_save)
     return {"executed": executed}
 
 
@@ -265,24 +306,11 @@ async def async_bindings(hass: HomeAssistant) -> dict[str, Any]:
     data = await async_load(hass)
     return {
         "sids": data.get("sids") or {},
-        "seen": _merge_seen(data.get("seen") or [], _MEM_SEEN),
+        "seen": data.get("seen") or [],
         "modes": list(MODES),
         "actions": list(ACTION_SERVICES),
         "triggers": list(TRIGGERS),
     }
-
-
-def _merge_seen(saved: list[dict[str, Any]], live: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-
-    merged: dict[str, dict[str, Any]] = {}
-    for item in saved:
-        sid = str((item or {}).get("sid") or "")
-        if sid:
-            merged[sid] = dict(item)
-    for sid, item in (live or {}).items():
-        old = merged.get(sid) or {}
-        merged[sid] = item if int(item.get("count") or 0) >= int(old.get("count") or 0) else old
-    return list(merged.values())
 
 
 def join_scene_bindings(
