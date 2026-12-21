@@ -364,7 +364,17 @@ const CSS = `
   }
   .boot.out { opacity: 0; visibility: hidden; pointer-events: none; }
   .boot.pre { opacity: 0; visibility: hidden; pointer-events: none; }
-  .boot.failed { opacity: 1; visibility: visible; pointer-events: auto; }
+  .boot.failed {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    background: color-mix(in srgb, var(--ui-bg1) 58%, transparent);
+    backdrop-filter: blur(7px);
+  }
+  .boot.failed .bin {
+    padding: 18px 22px 16px; border-radius: 14px;
+    background: color-mix(in srgb, var(--ui-bg2) 86%, transparent);
+    border: 1px solid var(--ui-brd3);
+    box-shadow: 0 12px 40px var(--ui-shadow-strong);
+  }
   .boot .bin { display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .boot .bring {
     width: 26px; height: 26px; border-radius: 50%;
@@ -372,7 +382,10 @@ const CSS = `
     animation: bootSpin .9s linear infinite;
   }
   .boot .bt { font-size: 12.5px; font-weight: 600; letter-spacing: .05em; color: var(--ui-ink-strong); }
-  .boot .bs { font-size: 11px; color: var(--ui-ink-dim); }
+  .boot .bs {
+    font-size: 11px; color: var(--ui-ink-dim);
+    text-align: center; max-width: 320px; white-space: pre-line; line-height: 1.65;
+  }
   .boot .btr {
     display: none; margin-top: 2px; padding: 4px 14px; border-radius: 999px; cursor: pointer;
     font-size: 11.5px; color: var(--ui-ink); background: var(--ui-glass);
@@ -6910,9 +6923,12 @@ class RoomView {
     if (this._bootTimer) clearTimeout(this._bootTimer);
     if (this._bootHold) clearTimeout(this._bootHold);
     if (this._bootShow) clearTimeout(this._bootShow);
+    if (this._readyTimer) clearTimeout(this._readyTimer);
+    this._readyTimer = null;
     this._bootHold = null;
     this._bootGone = false;
     this._bootRetry = 0;
+    this._bootWait = 0;
     this._bootAt = performance.now();
     const b = this.el && this.el.boot;
     if (b) {
@@ -6958,6 +6974,10 @@ class RoomView {
       clearTimeout(this._retryTimer);
       this._retryTimer = null;
     }
+    if (this._readyTimer) {
+      clearTimeout(this._readyTimer);
+      this._readyTimer = null;
+    }
     try {
       sessionStorage.setItem('hdl_link_warm', '1');
     } catch (_e) {
@@ -6975,7 +6995,7 @@ class RoomView {
     }
   }
 
-  _bootFail(text) {
+  _bootFail(text, reason) {
     if (this._bootTimer) {
       clearTimeout(this._bootTimer);
       this._bootTimer = null;
@@ -6993,11 +7013,12 @@ class RoomView {
     const bt = b.querySelector('.bt');
     const bs = b.querySelector('.bs');
     const tr = b.querySelector('.btr');
-    if (!text && this.hass && (this._bootRetry || 0) < 3) {
+    if (!text && this.hass && (this._bootRetry || 0) < 5) {
       this._bootRetry = (this._bootRetry || 0) + 1;
+      const back = [0, 1500, 3000, 5000, 8000, 8000][this._bootRetry] || 8000;
       b.classList.remove('pre', 'out', 'failed');
-      if (bt) bt.textContent = '正在连接…';
-      if (bs) bs.textContent = `第 ${this._bootRetry} / 3 次重试`;
+      if (bt) bt.textContent = '同步数据加载中…';
+      if (bs) bs.textContent = `正在读取空间数据 · 第 ${this._bootRetry} / 5 次`;
       if (this._retryTimer) clearTimeout(this._retryTimer);
       this._retryTimer = setTimeout(() => {
         this._retryTimer = null;
@@ -7007,13 +7028,17 @@ class RoomView {
         this._loaded = false;
         if (this.scene) this._load();
         else this._bootScene();
-      }, 2500);
+      }, back);
       return;
     }
     b.classList.remove('pre');
     b.classList.add('failed');
     if (bt) bt.textContent = text || '同步数据加载失败';
-    if (bs) bs.textContent = this.scene ? '检查网关连接后重试' : '检查网络后重试';
+    if (bs) {
+      bs.textContent = reason
+        ? `${reason}\n${this.scene ? '确认网关在线后点「重新加载」' : '检查网络后点「重新加载」'}`
+        : (this.scene ? '检查网关连接后重试' : '检查网络后重试');
+    }
     if (tr && !tr._bound) {
       tr._bound = true;
       tr.addEventListener('click', () => {
@@ -7025,6 +7050,33 @@ class RoomView {
         else this._bootScene();
       });
     }
+  }
+
+  _bootWaitReady(detail) {
+    if (this._bootTimer) {
+      clearTimeout(this._bootTimer);
+      this._bootTimer = null;
+    }
+    const b = this.el && this.el.boot;
+    if (!b || this._bootGone) return;
+    this._bootRetry = 0;
+    this._bootWait = (this._bootWait || 0) + 1;
+    const bt = b.querySelector('.bt');
+    const bs = b.querySelector('.bs');
+    b.classList.remove('pre', 'out');
+    if (bt) bt.textContent = '同步数据加载中…';
+    if (bs) bs.textContent = `正在读取空间数据 · 第 ${this._bootWait} 次`;
+    if (this._bootWait > 40) {
+      this._bootFail('集成未就绪', detail || '一分钟内没有取到空间数据');
+      return;
+    }
+    if (this._readyTimer) clearTimeout(this._readyTimer);
+    this._readyTimer = setTimeout(() => {
+      this._readyTimer = null;
+      if (this._disposed || this._bootGone) return;
+      this._loaded = false;
+      this._load();
+    }, 1500);
   }
 
   _applyLang() {
@@ -7585,20 +7637,47 @@ class RoomView {
   }
 
   async _load() {
+    if (!this.hass) {
+      this._bootWaitReady('前端尚未就绪');
+      return;
+    }
     this._loaded = true;
     try {
-      const res = await this._ws({ type: WS_GET });
+      const res = await this._ws({ type: WS_GET }, 6000);
       this._apply(res);
     } catch (err) {
-      this._status('读取空间失败：' + (err?.message || err), '');
-      this._bootFail();
+      const code = String((err && (err.code || err.error)) || '');
+      const msg = String((err && (err.message || err.error_message)) || err || '').slice(0, 120);
+      this._status('读取空间失败：' + (msg || code || '未知错误'), '');
+      if (
+        code === 'unknown_command' ||
+        code === 'not_found' ||
+        code === 'timeout' ||
+        /not (loaded|ready)|still starting/i.test(msg)
+      ) {
+        this._bootWaitReady(msg || code);
+        return;
+      }
+      this._bootFail('同步数据加载失败', msg || code);
     }
   }
 
-  _ws(payload) {
-    return this.hass.callWS(
+  _ws(payload, timeoutMs = 0) {
+    const p = this.hass.callWS(
       this._siteId ? { ...payload, site_id: this._siteId } : payload
     );
+    if (!timeoutMs) return p;
+    return Promise.race([
+      p,
+      new Promise((_resolve, reject) => {
+        const t = setTimeout(() => {
+          const err = new Error('请求超时');
+          err.code = 'timeout';
+          reject(err);
+        }, timeoutMs);
+        p.then(() => clearTimeout(t), () => clearTimeout(t));
+      }),
+    ]);
   }
 
   _apply(res) {
