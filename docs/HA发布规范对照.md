@@ -51,7 +51,7 @@ HA 官方没有「第三方付费上架」通道，Core 集成只能通过 `home
 
 - 增加 `diagnostics.py` 与 `async_get_config_entry_diagnostics`，便于用户一键导出排障信息。
 - 增加 `quality_scale.yaml` 并逐条标注，之后再在 manifest 声明 `quality_scale`（未逐条落实前不声明，避免虚标）。
-- 打首个 release：`v3.9.4`，release notes 用中文，附升级说明。
+- 打首个 release：`v1.0.0`（HA 市场首发号，与 HDL Studio 的 3.9.x 版本线分开），release notes 用中文，附升级说明。
 - 把 `docs/迭代与修改记录.md` 与用户手册 `HDL LINK 集成使用手册.docx` 的版本号与 release 对齐。
 
 ## 五、CI 实测结果（2026-12-21）

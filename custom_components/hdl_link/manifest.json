@@ -20,5 +20,5 @@
   "loggers": [
     "custom_components.hdl_link"
   ],
-  "version": "3.9.4"
+  "version": "1.0.0"
 }
