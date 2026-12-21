@@ -7617,8 +7617,17 @@ class RoomView {
     const sc = this.scene;
     if (!sc || !sc.renderer) return;
     try {
+      if (sc._lite) {
+        sc.wake(true);
+        return;
+      }
       if (typeof sc.renderer.compileAsync === 'function') {
-        await sc.renderer.compileAsync(sc.scene, sc.camera);
+        let tid = 0;
+        const cap = new Promise((resolve) => {
+          tid = setTimeout(resolve, 2500);
+        });
+        await Promise.race([sc.renderer.compileAsync(sc.scene, sc.camera), cap]);
+        clearTimeout(tid);
       } else {
         sc.renderer.compile(sc.scene, sc.camera);
       }
