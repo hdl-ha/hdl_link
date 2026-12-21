@@ -125,6 +125,12 @@ const CSS = `
     will-change: transform, opacity; backface-visibility: hidden;
   }
   .lbl.on { border-color: color-mix(in srgb, var(--ui-warm) 55%, transparent); color: var(--ui-accent); }
+  .lbl.tight {
+    font-size: 9.5px; padding: 1px 5px; border-radius: 6px; letter-spacing: 0;
+    background: color-mix(in srgb, var(--ui-bg1) 90%, transparent);
+    border-color: color-mix(in srgb, var(--ui-brd2) 82%, transparent);
+    z-index: 3;
+  }
   .lbl.sel { border-color: color-mix(in srgb, #3a78b4 70%, transparent); color: var(--ui-cool); }
 
   .lbl.room {
@@ -5154,10 +5160,10 @@ class RoomScene {
     });
 
     const budget =
-      plan && this.allFloors ? 0 : plan ? 120 : this.assignMode ? 99 : this.showNames ? 12 : 0;
+      plan && this.allFloors ? 0 : plan ? 120 : this.assignMode ? 99 : this.showNames ? 36 : 0;
     const list = cand.filter((c) => c.dev === this.selected || c.dev === this.hover);
     const rest = cand
-      .filter((c) => c.dev !== this.selected && c.dev !== this.hover && (plan || c.rank < 9))
+      .filter((c) => c.dev !== this.selected && c.dev !== this.hover && (plan || c.rank < 40))
       .sort((a, b) => a.rank - b.rank);
     for (const c of rest) {
       if (list.length >= budget) break;
@@ -5172,10 +5178,12 @@ class RoomScene {
     const free = (px, py) =>
       !placed.some((p) => Math.abs(p.x - px) < gapX && Math.abs(p.y - py) < gapY);
 
+    let tight = 0;
     cand.forEach(({ dev, x: xv, y: y0 }) => {
       const hot = dev === this.hover || dev === this.selected;
       dev.label.classList.toggle('plan', plan);
       dev.label.classList.toggle('hov', hot && !plan);
+      dev.label.classList.remove('tight');
       if (!visible.has(dev)) {
         dev.label.style.opacity = '0';
         return;
@@ -5208,10 +5216,20 @@ class RoomScene {
           }
         }
         if (!found && !hot) {
-          dev.label.style.opacity = '0';
-          return;
+          if (!this.showNames) {
+            dev.label.style.opacity = '0';
+            return;
+          }
+          const slot = tight % 10;
+          tight += 1;
+          x = Math.min(Math.max(xv + (slot % 2 ? 54 : -54), 34), Math.max(this.width - 34, 34));
+          y = Math.min(
+            Math.max(y0 + Math.floor(slot / 2) * 15 - 30, 16),
+            Math.max(this.height - 16, 16)
+          );
+          dev.label.classList.add('tight');
         }
-        if (!found) y = y0;
+        if (!found && hot) y = y0;
       }
       placed.push({ x, y });
       dev.label.style.transform = `translate(-50%,-50%) translate3d(${x}px,${y}px,0)`;
