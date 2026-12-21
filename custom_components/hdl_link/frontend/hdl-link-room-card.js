@@ -1448,11 +1448,11 @@ class RoomScene {
     this.height = h;
     const dprNow = window.devicePixelRatio || 1;
     const dprCap = Math.min(dprNow, 2);
-    const lo = Math.min(1.15, dprNow);
+    const lo = Math.min(this._heavyK < 1 ? 0.85 : 1.15, dprNow);
     const budget = 4.6e6;
     const base = Math.max(lo, Math.min(dprCap, Math.sqrt(budget / Math.max(1, w * h))));
     this._baseRatio = base;
-    this._heavyK = 1;
+    if (!this._heavyK) this._heavyK = 1;
     const full = Math.round(base * this._heavyK * 20) / 20;
     const ratio = Math.max(lo, Math.min(dprCap, full));
     if (!this._ratio || Math.abs(ratio - this._ratio) > 0.06 || force) {
@@ -1465,6 +1465,14 @@ class RoomScene {
     const asp = w / Math.max(h, 1);
     if (Math.abs(asp - (this._fitAspect || 0)) > 0.012) this._fitCamera();
     else this._placeCamera(this._fitVals);
+  }
+
+  setHeavyK(k) {
+    if (!this.renderer) return;
+    const next = Math.max(0.5, Math.min(1, k));
+    if (Math.abs(next - (this._heavyK || 1)) < 0.01) return;
+    this._heavyK = next;
+    this._resize(true);
   }
 
   _dragK() {
@@ -2365,11 +2373,22 @@ class RoomScene {
     this._fitCamera();
     this._paintRooms();
     clearTimeout(this._mBatchBuildTimer);
-    this._mBatchBuildTimer = setTimeout(() => {
+    if (this._mBatchIdle) {
+      cancelIdleCallback(this._mBatchIdle);
+      this._mBatchIdle = 0;
+    }
+    const runBatch = () => {
       this._mBatchBuildTimer = null;
       if (!this.renderer) return;
       this._buildMotionBatches();
-    }, 320);
+    };
+    if (typeof requestIdleCallback === 'function') {
+      this._mBatchBuildTimer = setTimeout(() => {
+        this._mBatchIdle = requestIdleCallback(runBatch, { timeout: 1200 });
+      }, 420);
+    } else {
+      this._mBatchBuildTimer = setTimeout(runBatch, 700);
+    }
     const tC = performance.now();
     if (this._tParts) {
       this._tParts.shell = Math.round(tB - tA);
@@ -3917,6 +3936,10 @@ class RoomScene {
       dev.on = on;
       dev.target = level;
     });
+    if (!this._introDone) {
+      this._introDone = true;
+      this._introUntil = performance.now() + 400;
+    }
     this._ready = true;
     this._kick();
   }
@@ -5192,10 +5215,11 @@ class RoomScene {
       }
       __tp = this._tap('cam', __tp);
 
+      const intro = !!this._introUntil && now < this._introUntil;
       this.devices.forEach((dev) => {
-        dev.level += (dev.target - dev.level) * Math.min(1, dt * 5.2);
+        dev.level += (dev.target - dev.level) * Math.min(1, dt * (intro ? 14 : 5.2));
         dev.flash = Math.max(0, dev.flash - dt * 1.5);
-        if (dev.color) dev.color.lerp(dev.colorTarget, Math.min(1, dt * 6));
+        if (dev.color) dev.color.lerp(dev.colorTarget, Math.min(1, dt * (intro ? 40 : 6)));
         const tint = dev.domain === 'climate' ? (dev.airColor || COOL) : dev.color;
         const L = Math.min(1, dev.level + dev.flash * 0.35);
 
@@ -5501,6 +5525,10 @@ class RoomScene {
     if (this._mBatchBuildTimer) {
       clearTimeout(this._mBatchBuildTimer);
       this._mBatchBuildTimer = null;
+    }
+    if (this._mBatchIdle) {
+      cancelIdleCallback(this._mBatchIdle);
+      this._mBatchIdle = 0;
     }
     if (this._watchdog) {
       clearInterval(this._watchdog);
@@ -6772,6 +6800,14 @@ class RoomView {
     b.classList.remove('failed');
     b.classList.add('out');
     setTimeout(() => b.remove(), 340);
+    if (this.scene) {
+      this.scene.setHeavyK(0.75);
+      if (this._heavyTimer) clearTimeout(this._heavyTimer);
+      this._heavyTimer = setTimeout(() => {
+        this._heavyTimer = null;
+        if (this.scene) this.scene.setHeavyK(1);
+      }, 900);
+    }
   }
 
   _bootFail(text) {
@@ -8253,6 +8289,10 @@ class RoomView {
       this._bootHold = null;
     }
     clearTimeout(this._statusTimer);
+    if (this._heavyTimer) {
+      clearTimeout(this._heavyTimer);
+      this._heavyTimer = null;
+    }
     this.observer?.disconnect();
     this.scene?.dispose();
   }
