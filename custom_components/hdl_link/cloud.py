@@ -83,12 +83,8 @@ def load_credentials(config_dir: str | None) -> tuple[str, str]:
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
-
-
-        _CRED_CACHE[cache_key] = ("", "")
         return "", ""
     if not isinstance(data, dict):
-        _CRED_CACHE[cache_key] = ("", "")
         return "", ""
     creds = (
         str(data.get("app_key") or "").strip(),

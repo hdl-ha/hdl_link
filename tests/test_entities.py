@@ -24,14 +24,17 @@ class StubCoordinator:
         self.gw_id = "GW"
         self.last_update_success = True
         self.writes = []
+        self.online = {}
 
     async def async_write(self, sid, status):
         self.writes.append((sid, {s["key"]: s["value"] for s in status}))
+        return True
 
 
 def make(cls, spk, sid, values):
     coord = StubCoordinator({sid: values})
     ent = cls(coord, {"sid": sid, "spk": spk, "oid": sid[:16], "name": ""})
+    ent.async_write_ha_state = lambda: None
     return ent, coord
 
 
@@ -66,13 +69,13 @@ def test_floor():
                       {"on_off": "on", "mode_work": "heat", "mode": "day",
                        "set_temp": "22", "room_temp": "20"})
     check("hvac_mode", ent.hvac_mode, "heat")
-    check("preset", ent.preset_mode, "day")
-    check("presets", list(ent.preset_modes), ["day", "night", "away", "normal", "timer"])
-    check("min/max", (ent._attr_min_temp, ent._attr_max_temp), (16, 32))
+    check("preset", ent.preset_mode, "白天")
+    check("presets", list(ent.preset_modes), ["白天", "晚上", "离开", "普通", "自动"])
+    check("min/max", (ent._attr_min_temp, ent._attr_max_temp), (16.0, 35.0))
     check("action", ent.hvac_action, "heating")
     asyncio.run(ent.async_set_hvac_mode("auto"))
     check("set auto", coord.writes[-1][1], {"on_off": "on", "mode_work": "economic"})
-    asyncio.run(ent.async_set_preset_mode("night"))
+    asyncio.run(ent.async_set_preset_mode("晚上"))
     check("set night", coord.writes[-1][1], {"mode": "night"})
 
 
