@@ -2471,8 +2471,21 @@ class RoomScene {
     }
     const runBatch = () => {
       this._mBatchBuildTimer = null;
-      if (!this.renderer || this._mBatchOff) return;
+      if (!this.renderer || this._mBatchOff || this._lite) return;
       if (!this.devices || !this.devices.some((d) => d.air)) return;
+      let objs = 0;
+      let verts = 0;
+      if (this.shell) {
+        this.shell.traverse((o) => {
+          if (!o.isMesh && !o.isLine && !o.isLineSegments) return;
+          objs += 1;
+          verts += o.geometry?.attributes?.position?.count || 0;
+        });
+      }
+      if (objs > 240 || verts > 150000) {
+        this._mBatchOff = true;
+        return;
+      }
       const t0 = performance.now();
       this._buildMotionBatches();
       this._mBatchMs = Math.round(performance.now() - t0);
