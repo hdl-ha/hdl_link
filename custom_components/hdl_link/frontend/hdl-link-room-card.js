@@ -6911,6 +6911,7 @@ class RoomView {
     if (this._bootShow) clearTimeout(this._bootShow);
     this._bootHold = null;
     this._bootGone = false;
+    this._bootRetry = 0;
     this._bootAt = performance.now();
     const b = this.el && this.el.boot;
     if (b) {
@@ -6951,6 +6952,11 @@ class RoomView {
     }
     this._bootGone = true;
     _warmBooted = true;
+    this._bootRetry = 0;
+    if (this._retryTimer) {
+      clearTimeout(this._retryTimer);
+      this._retryTimer = null;
+    }
     try {
       sessionStorage.setItem('hdl_link_warm', '1');
     } catch (_e) {
@@ -6990,6 +6996,20 @@ class RoomView {
     const tr = b.querySelector('.btr');
     if (bt) bt.textContent = text || '同步数据加载失败';
     if (bs) bs.textContent = this.scene ? '检查网关连接后重试' : '检查网络后重试';
+    if (!text && this.hass && (this._bootRetry || 0) < 3) {
+      this._bootRetry = (this._bootRetry || 0) + 1;
+      if (bs) bs.textContent = `连接不稳定，正在自动重试 ${this._bootRetry}/3`;
+      if (this._retryTimer) clearTimeout(this._retryTimer);
+      this._retryTimer = setTimeout(() => {
+        this._retryTimer = null;
+        if (this._disposed || this._bootGone || !this.hass) return;
+        if (this._bootTimer) clearTimeout(this._bootTimer);
+        this._bootTimer = setTimeout(() => this._bootFail(), 15000);
+        this._loaded = false;
+        if (this.scene) this._load();
+        else this._bootScene();
+      }, 2500);
+    }
     if (tr && !tr._bound) {
       tr._bound = true;
       tr.addEventListener('click', () => {
