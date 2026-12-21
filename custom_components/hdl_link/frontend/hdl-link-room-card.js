@@ -6674,7 +6674,7 @@ class RoomView {
 
     root.innerHTML = `
       <div class="wrap">
-        <div class="boot">
+        <div class="boot pre">
           <div class="bin">
             <i class="bring"></i>
             <b class="bt">同步数据加载中…</b>
@@ -6934,12 +6934,6 @@ class RoomView {
     if (b) {
       b.classList.remove('out', 'failed');
       b.classList.add('pre');
-      if (!_warmBooted) {
-        this._bootShow = setTimeout(() => {
-          this._bootShow = null;
-          if (this.el && this.el.boot) this.el.boot.classList.remove('pre');
-        }, 700);
-      }
     }
     this._bootTimer = setTimeout(() => this._bootFail(), wait);
   }
@@ -6949,23 +6943,13 @@ class RoomView {
       clearTimeout(this._bootTimer);
       this._bootTimer = null;
     }
-    const b = this.el && this.el.boot;
-    if (!b || this._bootGone) return;
-    if (this._bootShow) {
-      clearTimeout(this._bootShow);
-      this._bootShow = null;
-    }
-    const left = _warmBooted ? 0 : 450 - (performance.now() - (this._bootAt || 0));
-    if (left > 0) {
-      if (!this._bootHold) this._bootHold = setTimeout(() => {
-        this._bootHold = null;
-        this._bootDone();
-      }, left);
-      return;
-    }
     if (this._bootHold) {
       clearTimeout(this._bootHold);
       this._bootHold = null;
+    }
+    if (this._bootShow) {
+      clearTimeout(this._bootShow);
+      this._bootShow = null;
     }
     this._bootGone = true;
     _warmBooted = true;
@@ -6982,16 +6966,10 @@ class RoomView {
       sessionStorage.setItem('hdl_link_warm', '1');
     } catch (_e) {
     }
-    b.classList.remove('failed');
-    b.classList.add('out');
-    setTimeout(() => b.remove(), 340);
-    if (this.scene) {
-      this.scene.setHeavyK(0.75);
-      if (this._heavyTimer) clearTimeout(this._heavyTimer);
-      this._heavyTimer = setTimeout(() => {
-        this._heavyTimer = null;
-        if (this.scene) this.scene.setHeavyK(1);
-      }, 900);
+    const b = this.el && this.el.boot;
+    if (b) {
+      b.classList.remove('failed', 'out');
+      b.classList.add('pre');
     }
   }
 
@@ -7005,7 +6983,7 @@ class RoomView {
       this._bootHold = null;
     }
     const b = this.el && this.el.boot;
-    if (!b || this._bootGone) return;
+    if (!b) return;
     if (this._bootShow) {
       clearTimeout(this._bootShow);
       this._bootShow = null;
@@ -7016,13 +6994,15 @@ class RoomView {
     if (!text && this.hass && (this._bootRetry || 0) < 5) {
       this._bootRetry = (this._bootRetry || 0) + 1;
       const back = [0, 1500, 3000, 5000, 8000, 8000][this._bootRetry] || 8000;
-      b.classList.remove('pre', 'out', 'failed');
+      b.classList.remove('out', 'failed');
+      b.classList.add('pre');
       if (bt) bt.textContent = '同步数据加载中…';
       if (bs) bs.textContent = `正在读取空间数据 · 第 ${this._bootRetry} / 5 次`;
+      this._status(`正在读取空间数据 · 第 ${this._bootRetry} / 5 次`, '');
       if (this._retryTimer) clearTimeout(this._retryTimer);
       this._retryTimer = setTimeout(() => {
         this._retryTimer = null;
-        if (this._disposed || this._bootGone || !this.hass) return;
+        if (this._disposed || !this.hass) return;
         if (this._bootTimer) clearTimeout(this._bootTimer);
         this._bootTimer = setTimeout(() => this._bootFail(), 8000);
         this._loaded = false;
@@ -7031,7 +7011,7 @@ class RoomView {
       }, back);
       return;
     }
-    b.classList.remove('pre');
+    b.classList.remove('pre', 'out');
     b.classList.add('failed');
     if (bt) bt.textContent = text || '同步数据加载失败';
     if (bs) {
@@ -7058,14 +7038,16 @@ class RoomView {
       this._bootTimer = null;
     }
     const b = this.el && this.el.boot;
-    if (!b || this._bootGone) return;
+    if (!b) return;
     this._bootRetry = 0;
     this._bootWait = (this._bootWait || 0) + 1;
     const bt = b.querySelector('.bt');
     const bs = b.querySelector('.bs');
-    b.classList.remove('pre', 'out');
+    b.classList.remove('out', 'failed');
+    b.classList.add('pre');
     if (bt) bt.textContent = '同步数据加载中…';
     if (bs) bs.textContent = `正在读取空间数据 · 第 ${this._bootWait} 次`;
+    this._status(`正在读取空间数据 · 第 ${this._bootWait} 次`, '');
     if (this._bootWait > 40) {
       this._bootFail('集成未就绪', detail || '一分钟内没有取到空间数据');
       return;
@@ -7073,7 +7055,7 @@ class RoomView {
     if (this._readyTimer) clearTimeout(this._readyTimer);
     this._readyTimer = setTimeout(() => {
       this._readyTimer = null;
-      if (this._disposed || this._bootGone) return;
+      if (this._disposed) return;
       this._loaded = false;
       this._load();
     }, 1500);
