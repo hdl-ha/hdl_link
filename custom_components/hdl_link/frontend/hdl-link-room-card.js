@@ -1,3 +1,42 @@
+const SNAP_KEY = 'hdl_link_snap_v1';
+const SNAP_TTL = 86400000;
+
+function snapRead() {
+  try {
+    const raw = sessionStorage.getItem(SNAP_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (!obj || obj.v !== 1 || !obj.data) return null;
+    if (Date.now() - (obj.ts || 0) > SNAP_TTL) return null;
+    return obj.data;
+  } catch (_e) {
+    return null;
+  }
+}
+
+function snapWrite(res) {
+  try {
+    sessionStorage.setItem(
+      SNAP_KEY,
+      JSON.stringify({
+        v: 1,
+        ts: Date.now(),
+        data: {
+          devices: res.devices || [],
+          unplaced: res.unplaced || [],
+          floors: res.floors || [],
+          floor: res.floor || { rooms: [] },
+          all_rooms: res.all_rooms || [],
+          sites: res.sites || [],
+          site: res.site || {},
+          online: res.online,
+        },
+      })
+    );
+  } catch (_e) {
+  }
+}
+
 let THREE = null;
 let _threeLoading = null;
 let _warmBooted = (() => {
@@ -6862,6 +6901,8 @@ class RoomView {
     this._offline = false;
     this._bootShown = false;
     this._pendingApply = null;
+    this._snapDone = false;
+    this._snap = snapRead();
     this._bootArm(30000);
 
     this._buildMenu();
@@ -6887,10 +6928,15 @@ class RoomView {
       return;
     }
     if (this._disposed || this.scene) return;
-    this._bootArm();
-    this._bootText('同步数据加载中…', '正在构建空间视图与设备');
+    this._bootArm(this._snap ? 30000 : 20000);
+    this._bootText(
+      this._snap ? '正在恢复空间视图…' : '同步数据加载中…',
+      this._snap ? '上次的空间数据已在本地，直接使用' : '正在构建空间视图与设备'
+    );
     try {
+      const tm0 = performance.now();
       this.scene = this._makeScene();
+      this._makeMs = Math.round(performance.now() - tm0);
     } catch (err) {
       this._bootFail('3D 初始化失败：' + (err?.message || err));
       return;
@@ -6900,6 +6946,12 @@ class RoomView {
       const pending = this._pendingApply;
       this._pendingApply = null;
       this._apply(pending);
+    } else if (this._snap) {
+      const snap = { ...this._snap, online: true };
+      this._snap = null;
+      this._snapDone = true;
+      this._apply(snap);
+      this._status('正在刷新空间数据…', '');
     }
     if (this._hass && !this._loaded) this._load();
   }
@@ -7009,13 +7061,14 @@ class RoomView {
       b.classList.remove('out', 'failed');
       if (!this._bootShown) b.classList.add('pre');
     }
+    const cached = !!this._snap;
     if (b && !this._bootShown) {
       this._bootShow = setTimeout(() => {
         this._bootShow = null;
         if (this._bootGone || this._disposed || !this.el.boot) return;
         this._bootShown = true;
         this.el.boot.classList.remove('pre');
-      }, _warmBooted ? 1200 : 0);
+      }, cached ? 2600 : _warmBooted ? 1200 : 0);
     }
     this._bootTimer = setTimeout(() => this._bootFail(), wait);
   }
@@ -7083,12 +7136,23 @@ class RoomView {
       clearTimeout(this._bootHold);
       this._bootHold = null;
     }
-    const b = this.el && this.el.boot;
-    if (!b) return;
     if (this._bootShow) {
       clearTimeout(this._bootShow);
       this._bootShow = null;
     }
+    if (this._snapDone) {
+      const bs2 = this.el && this.el.boot;
+      if (bs2) {
+        bs2.classList.add('pre');
+        bs2.classList.remove('out', 'failed');
+      }
+      this._bootShown = false;
+      this._loadBad = (text || '空间数据刷新超时').slice(0, 90);
+      this._status(`${this._loadBad} · 点这里重试`, 'err');
+      return;
+    }
+    const b = this.el && this.el.boot;
+    if (!b) return;
     const bt = b.querySelector('.bt');
     const bs = b.querySelector('.bs');
     const tr = b.querySelector('.btr');
@@ -7154,8 +7218,10 @@ class RoomView {
       clearTimeout(this._bootShow);
       this._bootShow = null;
     }
-    b.classList.remove('out', 'failed', 'pre');
-    this._bootShown = true;
+    if (!this._snapDone) {
+      b.classList.remove('out', 'failed', 'pre');
+      this._bootShown = true;
+    }
     if (bt) bt.textContent = '同步数据加载中…';
     if (bs) bs.textContent = `集成正在启动，等它注册完成 · 第 ${this._bootWait} 次`;
     this._status(`正在读取空间数据 · 第 ${this._bootWait} 次`, '');
@@ -7736,7 +7802,7 @@ class RoomView {
     }
     this._loaded = true;
     try {
-      const res = await this._ws({ type: WS_GET }, 2500);
+      const res = await this._ws({ type: WS_GET }, 6000);
       const empty =
         !res ||
         (!(Array.isArray(res.devices) && res.devices.length) &&
@@ -7756,6 +7822,7 @@ class RoomView {
         return;
       }
       this._devRetry = 0;
+      snapWrite(res);
       this._apply(res);
     } catch (err) {
       const code = String((err && (err.code || err.error)) || '');
@@ -7825,6 +7892,7 @@ class RoomView {
       try {
         box.dataset.hdlApply = JSON.stringify({
           ws: this._wsMs || 0,
+          make: this._makeMs || 0,
           floor: Math.round(t1 - t0),
           rest: Math.round(t2 - t1),
           ...this.scene._tParts,
