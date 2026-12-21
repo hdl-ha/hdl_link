@@ -1840,7 +1840,7 @@ class RoomScene {
       magFilter: THREE.LinearFilter,
       depthBuffer: true,
     };
-    this._rtMain = new THREE.WebGLRenderTarget(w, h, { ...opts, samples: 2 });
+    this._rtMain = new THREE.WebGLRenderTarget(w, h, { ...opts, samples: 0 });
     this._rtFast = new THREE.WebGLRenderTarget(w, h, { ...opts, samples: 0 });
     r.setRenderTarget(this._rtFast);
     r.clear();
@@ -1959,7 +1959,7 @@ class RoomScene {
     const r = this.renderer;
     if (this._matComp && this._rtMain) {
       const u = this._matComp.uniforms;
-      u.uAA.value = this._interacting || this._gliding || this._windOnly ? 1 : 0;
+      u.uAA.value = 1;
       u.uTexel.value.set(1 / this._rtMain.width, 1 / this._rtMain.height);
     }
     const bloomComp = (srcTex, strength) => {
