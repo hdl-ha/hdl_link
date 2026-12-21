@@ -416,6 +416,12 @@ const CSS = `
   .status.warm i { background: #dd9440; }
   .status.cool { color: var(--ui-cool); border-color: color-mix(in srgb, #4a96b2 40%, transparent); }
   .status.cool i { background: #4a96b2; }
+  .status.err {
+    color: #ff6b6b;
+    border-color: color-mix(in srgb, #ff5a5a 52%, transparent);
+    cursor: pointer;
+  }
+  @keyframes errPulse { 0%, 100% { opacity: 1; } 50% { opacity: .38; } }
 
   .empty {
     position: absolute; inset: 0; display: grid; place-items: center;
@@ -473,6 +479,12 @@ const CSS = `
   .wrap.neon .btn:hover,
   .wrap.neon .chip:hover { border-color: var(--ui-brd3); color: var(--ui-ink-strong); }
   .wrap.neon .status i { background: var(--ui-accent); box-shadow: 0 0 8px var(--ui-accent); }
+  .wrap .status.err i,
+  .wrap.neon .status.err i {
+    background: #ff4d4f;
+    box-shadow: 0 0 8px rgba(255, 77, 79, .95), 0 0 16px rgba(255, 77, 79, .55);
+    animation: errPulse 1.5s ease-in-out infinite;
+  }
   .wrap.neon .lbl.room { color: color-mix(in srgb, var(--ui-accent) 62%, #dfefff); }
   .wrap.neon .lbl.hov { box-shadow: 0 6px 18px -6px rgba(0,0,0,.9), 0 0 0 1px var(--ui-brd2); }
   .wrap.neon .hud .title { color: var(--ui-ink-strong); }
@@ -6796,10 +6808,13 @@ class RoomView {
     this.scene = null;
     this._disposed = false;
     this._loaded = false;
+    this._loadBad = '';
+    this._offline = false;
     this._bootArm(30000);
 
     this._buildMenu();
     this._bindUi();
+    this.el.status.addEventListener('click', () => this._statusRetry());
     this.el.dcard.querySelector('.dclose').addEventListener('click', () => this._closeDev());
 
     this.observer = new IntersectionObserver(
@@ -7019,10 +7034,15 @@ class RoomView {
         ? `${reason}\n${this.scene ? '确认网关在线后点「重新加载」' : '检查网络后点「重新加载」'}`
         : (this.scene ? '检查网关连接后重试' : '检查网络后重试');
     }
+    const line = (text || '同步数据加载失败') +
+      (reason && !String(text || '').includes(reason) ? '：' + reason : '');
+    this._loadBad = line.slice(0, 90);
+    this._status(`${this._loadBad} · 点这里重试`, 'err');
     if (tr && !tr._bound) {
       tr._bound = true;
       tr.addEventListener('click', () => {
         this._bootArm();
+        this._loadBad = '';
         b.classList.remove('failed');
         if (bt) bt.textContent = '同步数据加载中…';
         if (bs) bs.textContent = '正在读取空间与设备';
@@ -7630,16 +7650,18 @@ class RoomView {
     } catch (err) {
       const code = String((err && (err.code || err.error)) || '');
       const msg = String((err && (err.message || err.error_message)) || err || '').slice(0, 120);
-      this._status('读取空间失败：' + (msg || code || '未知错误'), '');
-      if (
+      const transient =
         code === 'unknown_command' ||
         code === 'not_found' ||
         code === 'timeout' ||
-        /not (loaded|ready)|still starting/i.test(msg)
-      ) {
+        /not (loaded|ready)|still starting/i.test(msg);
+      if (transient) {
+        this._status('正在读取空间数据…', '');
         this._bootWaitReady(msg || code);
         return;
       }
+      this._loadBad = ('读取空间失败：' + (msg || code || '未知错误')).slice(0, 90);
+      this._status(`${this._loadBad} · 点这里重试`, 'err');
       this._bootFail('同步数据加载失败', msg || code);
     }
   }
@@ -7664,6 +7686,7 @@ class RoomView {
 
   _apply(res) {
     if (!this.scene) return;
+    this._loadBad = '';
     this.scene._tParts = {};
     this._data = res;
     this._sites = res.sites || [];
@@ -7977,10 +8000,19 @@ class RoomView {
     const dead = states.filter(
       (s) => s.state === 'unknown' || s.state === 'unavailable'
     ).length;
+    const wasOffline = this._offline;
     this._offline =
       this._online === false ||
       (this._online == null && states.length > 0 && dead / states.length > 0.8);
     this.el.net.classList.toggle('on', this._offline);
+    if (wasOffline !== this._offline) {
+      if (this._offline) {
+        this._loadBad = '';
+        this._status('网关离线 · 只能看状态', 'err');
+      } else {
+        this._status('网关已恢复', 'cool');
+      }
+    }
     this._syncHint();
 
     this.el.empty.textContent = !shown.length && this.onlyNamed && inFloor.length
@@ -7997,7 +8029,7 @@ class RoomView {
           : this.onlyNamed && inFloor.length
             ? '已命名设备为 0 · 点右上「全部」显示所有通道'
             : '这一层还没有设备 · 右侧「设备」里拖一台进来',
-        ''
+        this._offline ? 'err' : ''
       );
     }
   }
@@ -8529,10 +8561,37 @@ class RoomView {
     this.el.status.className = 'status' + (mode ? ` ${mode}` : '');
     this.el.statusText.textContent = text;
     clearTimeout(this._statusTimer);
+    if (mode === 'err') {
+      this._statusTimer = null;
+      return;
+    }
     this._statusTimer = setTimeout(() => {
-      this.el.status.className = 'status';
-      this.el.statusText.textContent = '就绪';
+      this._statusIdle();
     }, 4200);
+  }
+
+  _statusIdle() {
+    this._statusTimer = null;
+    if (this._loadBad) {
+      this.el.status.className = 'status err';
+      this.el.statusText.textContent = `${this._loadBad} · 点这里重试`;
+      return;
+    }
+    if (this._offline) {
+      this.el.status.className = 'status err';
+      this.el.statusText.textContent = '网关离线 · 只能看状态，点这里重试';
+      return;
+    }
+    this.el.status.className = 'status';
+    this.el.statusText.textContent = '就绪';
+  }
+
+  _statusRetry() {
+    if (!this.el.status.classList.contains('err')) return;
+    this._loadBad = '';
+    this._status('正在重新读取空间…', '');
+    if (this.scene) this._load();
+    else this._bootScene();
   }
 
   dispose() {
