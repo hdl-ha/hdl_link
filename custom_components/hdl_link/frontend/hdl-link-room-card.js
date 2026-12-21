@@ -6551,6 +6551,7 @@ const EN_PHRASES = [
   ['同步数据加载失败', 'Sync failed'],
   ['检查网关连接后重试', 'Check the gateway and retry'],
   ['检查网络后重试', 'Check your network and retry'],
+  ['正在连接…', 'Connecting…'],
   ['3D 引擎加载失败', 'Failed to load the 3D engine'],
   ['3D 初始化失败', 'Failed to start 3D'],
   ['重新加载', 'Reload'],
@@ -6995,7 +6996,7 @@ class RoomView {
     if (!text && this.hass && (this._bootRetry || 0) < 3) {
       this._bootRetry = (this._bootRetry || 0) + 1;
       b.classList.remove('pre', 'out', 'failed');
-      if (bt) bt.textContent = '正在重新连接…';
+      if (bt) bt.textContent = '正在连接…';
       if (bs) bs.textContent = `第 ${this._bootRetry} / 3 次重试`;
       if (this._retryTimer) clearTimeout(this._retryTimer);
       this._retryTimer = setTimeout(() => {
