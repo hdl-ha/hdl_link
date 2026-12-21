@@ -1475,6 +1475,35 @@ class RoomScene {
     this._resize(true);
   }
 
+  _autoQuality(avgMs) {
+    if (!this.renderer || this._interacting || this._gliding) return;
+    const k = this._heavyK || 1;
+    if (avgMs > 26 && k > 0.55) this.setHeavyK(k - 0.1);
+    else if (avgMs < 15 && k < 1) this.setHeavyK(k + 0.05);
+  }
+
+  _probeLong() {
+    if (this._probeOn || typeof PerformanceObserver !== 'function') return;
+    this._probeOn = true;
+    const list = [];
+    try {
+      this._probeObs = new PerformanceObserver((entries) => {
+        entries.getEntries().forEach((e) => {
+          if (e.duration < 60) return;
+          list.push([Math.round(e.duration), Math.round(e.startTime)]);
+          if (list.length > 30) list.shift();
+        });
+        try {
+          this.container.dataset.hdlLong = JSON.stringify(list);
+        } catch (_e) {
+        }
+      });
+      this._probeObs.observe({ entryTypes: ['longtask'] });
+    } catch (_e) {
+      this._probeOn = false;
+    }
+  }
+
   _dragK() {
     if (!this.allFloors || this.viewMode === 'plan') return 1;
     return this._dragScale || 1;
@@ -5348,6 +5377,23 @@ class RoomScene {
       const drawStart = performance.now();
       this._draw();
       const drawMs = performance.now() - drawStart;
+      if (this._qPrev && !this._interacting) {
+        const gap = drawStart - this._qPrev;
+        if (gap < 60) {
+          this._qMs += gap;
+          this._qN += 1;
+        } else {
+          this._qN = 0;
+          this._qMs = 0;
+        }
+      }
+      this._qPrev = drawStart;
+      if (this._qN >= 90) {
+        const qAvg = this._qMs / this._qN;
+        this._qN = 0;
+        this._qMs = 0;
+        this._autoQuality(qAvg);
+      }
       const __tpDraw = this._tap('draw', __tp);
       this._drawMs = this._drawMs ? this._drawMs * 0.85 + drawMs * 0.15 : drawMs;
       if (this._interacting) {
@@ -5454,6 +5500,10 @@ class RoomScene {
     this._lastPaint = 0;
     this._perfAt = 0;
     this._lightAt = 0;
+    this._qPrev = 0;
+    this._qN = 0;
+    this._qMs = 0;
+    this._probeLong();
     this._resize();
     const wR = performance.now();
     try {
@@ -5533,6 +5583,10 @@ class RoomScene {
     if (this._watchdog) {
       clearInterval(this._watchdog);
       this._watchdog = null;
+    }
+    if (this._probeObs) {
+      this._probeObs.disconnect();
+      this._probeObs = null;
     }
     if (this._recheckTimer) {
       clearTimeout(this._recheckTimer);
@@ -8279,6 +8333,7 @@ class RoomView {
   }
 
   dispose() {
+    if (this._disposed) return;
     this._disposed = true;
     if (this._bootTimer) {
       clearTimeout(this._bootTimer);
@@ -8355,8 +8410,13 @@ class HdlLinkRoomCard extends HTMLElement {
   }
 
   disconnectedCallback() {
-    this._view?.dispose();
-    this._view = null;
+    if (!this._view) return;
+    if (this._dropTimer) clearTimeout(this._dropTimer);
+    this._dropTimer = setTimeout(() => {
+      this._dropTimer = null;
+      this._view?.dispose();
+      this._view = null;
+    }, 90000);
   }
 }
 
@@ -8383,11 +8443,20 @@ class HdlLinkRoomPanel extends HTMLElement {
 
   connectedCallback() {
     this.style.background = 'var(--primary-background-color, #eef1f3)';
+    if (this._dropTimer) {
+      clearTimeout(this._dropTimer);
+      this._dropTimer = null;
+    }
   }
 
   disconnectedCallback() {
-    this._view?.dispose();
-    this._view = null;
+    if (!this._view) return;
+    if (this._dropTimer) clearTimeout(this._dropTimer);
+    this._dropTimer = setTimeout(() => {
+      this._dropTimer = null;
+      this._view?.dispose();
+      this._view = null;
+    }, 90000);
   }
 }
 
