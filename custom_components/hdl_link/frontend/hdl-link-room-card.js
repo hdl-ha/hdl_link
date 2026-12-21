@@ -4525,7 +4525,27 @@ class RoomScene {
     this.mouse.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     this.ray.setFromCamera(this.mouse, this.camera);
     const hit = this.ray.intersectObjects(this.devices.map((d) => d.hit), false)[0];
-    return hit ? hit.object.userData.device : null;
+    if (hit) return hit.object.userData.device;
+    return this._pickLbl(ev.clientX, ev.clientY);
+  }
+
+  _pickLbl(cx, cy) {
+    let best = null;
+    let bestD = Infinity;
+    for (const dev of this.devices) {
+      const label = dev.label;
+      if (!label || label.style.opacity !== '1') continue;
+      const r = label.getBoundingClientRect();
+      if (cx < r.left - 3 || cx > r.right + 3 || cy < r.top - 3 || cy > r.bottom + 3) continue;
+      const dx = cx - (r.left + r.width / 2);
+      const dy = cy - (r.top + r.height / 2);
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = dev;
+      }
+    }
+    return best;
   }
 
   _projectDevice(dev, pointer2) {
@@ -5188,6 +5208,10 @@ class RoomScene {
         dev.label.style.opacity = '0';
         return;
       }
+      if (hot && dev.label.style.opacity === '1') {
+        dev.label.classList.toggle('on', dev.on && dev.domain !== 'sensor');
+        return;
+      }
       let x = Math.min(Math.max(xv, 34), Math.max(this.width - 34, 34));
       let y = Math.min(Math.max(y0, 18), Math.max(this.height - 18, 18));
       if (!free(x, y)) {
@@ -5231,7 +5255,7 @@ class RoomScene {
         }
         if (!found && hot) y = y0;
       }
-      placed.push({ x, y });
+      if (!hot) placed.push({ x, y });
       dev.label.style.transform = `translate(-50%,-50%) translate3d(${x}px,${y}px,0)`;
       dev.label.style.opacity = x > -60 && x < this.width + 60 ? '1' : '0';
       dev.label.classList.toggle('on', dev.on && dev.domain !== 'sensor');
