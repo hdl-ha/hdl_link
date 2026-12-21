@@ -1,0 +1,87 @@
+bind:
+  name: 绑定 HDL 按键/场景到 HA 实体
+  description: 把 HDL 功能点、面板按键、场景或逻辑的 SID 绑定到一个 HA 实体。mode=action 时每收到一次事件执行一次动作（面板键当遥控器）；mode=follow 时跟随属性状态。
+  fields:
+    sid:
+      name: HDL SID
+      description: 功能点/场景/逻辑的 SID，可从日志里的「HDL 场景/逻辑事件未绑定」看到。
+      required: true
+      example: "<功能点 / 场景 / 逻辑的 SID>"
+      selector:
+        text:
+    entity_id:
+      name: HA 实体
+      description: 目标实体；传空值表示删除该 SID 的绑定。
+      example: "light.living_room"
+      selector:
+        entity:
+    mode:
+      name: 绑定模式
+      description: action = 每次事件执行一次动作；follow = 跟随属性状态（用于真实设备的功能点）。
+      default: action
+      selector:
+        select:
+          options:
+            - "action"
+            - "follow"
+    action:
+      name: 动作
+      description: mode=action 时执行的服务，如 toggle / turn_on / turn_off / open / close / run。
+      default: toggle
+      selector:
+        text:
+    trigger:
+      name: 触发条件（follow 模式用）
+      description: any / on / off。
+      default: any
+      selector:
+        select:
+          options:
+            - "any"
+            - "on"
+            - "off"
+scene_list:
+  name: 列出网关场景及绑定状态
+  description: 读取 HDL 网关里的全部场景，并给出每个场景是否已绑定 HA 实体、绑到哪个实体、以及绑定了但网关侧已不存在的失效绑定。用于排查「面板按了没反应」。
+  fields:
+    entry_id:
+      name: 配置条目
+      description: 多网关时可指定；只有一个网关时留空。
+      selector:
+        text:
+scene_bridge:
+  name: 生成场景桥（无驱动反向控制）
+  description: 在 HDL 网关里为这个 HA 实体建一对「开 / 关」场景并自动绑定。之后在 Studio / App / 面板里点这两条场景就等于控制该 HA 实体，不需要在网关安装任何驱动。
+  fields:
+    entity_id:
+      name: HA 实体
+      description: 要被 HDL 场景控制的实体，例如 light.living_room。
+      required: true
+      selector:
+        entity:
+    name:
+      name: 场景名前缀
+      description: 场景名会用「前缀 开 / 前缀 关」；留空则用实体名称。
+      selector:
+        text:
+    entry_id:
+      name: 配置条目
+      description: 多网关时可指定；只有一个网关时留空。
+      selector:
+        text:
+
+scene_bridge_remove:
+  name: 拆除场景桥
+  description: 删除该 HA 实体在网关里的「开 / 关」两条场景，并清除它们与实体的绑定。
+  fields:
+    entity_id:
+      name: HA 实体
+      description: 已用「生成场景桥」建过场景的实体。
+      required: true
+      selector:
+        entity:
+    entry_id:
+      name: 配置条目
+      description: 多网关时可指定；只有一个网关时留空。
+      selector:
+        text:

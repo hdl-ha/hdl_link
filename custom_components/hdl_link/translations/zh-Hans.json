@@ -1,0 +1,202 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "添加 HDL 网关",
+        "description": "三步完成：登录 HDL 账号 → 选择网关 → 勾选要接入的功能点与场景。\n\n没登录时点「添加网关」会先带你登录：登录成功会把令牌保存在本机，随即自动搜索局域网里的 HDL 网关，不用再手动找。令牌有效期内再添加网关不会重复登录。"
+      },
+      "manual": {
+        "title": "手动输入网关 IP 或网段",
+        "description": "填 HDL 主网关（MGWIP / LINK 网关）的局域网 IP；跨网段时可填网段让集成逐个探测，例如 192.168.1.0/24。",
+        "data": {
+          "host": "网关 IP 或网段",
+          "back": "返回上一步（打开后点提交）"
+        }
+      },
+      "entities": {
+        "title": "第 3 / 3 步 · 选择功能点与场景",
+        "description": "{host}：{supported} 个功能点、{scene_count} 个场景{stats_note}。\n\n{key_line}{hint}",
+        "menu_options": {
+          "bulk_finish_both": "全部接入（功能点 + 场景）",
+          "bulk_finish_entities": "只接入功能点",
+          "bulk_finish_scenes": "只接入场景",
+          "bulk_pick": "手动挑选",
+          "step_back": "返回上一步（换网关）"
+        },
+        "data": {
+          "back": "返回上一步（换网关）"
+        },
+        "sections": {
+          "功能": {
+            "name": "功能点（已选 {e_chosen}/{e_total}）",
+            "data": {
+              "entities": "勾选的功能点"
+            }
+          },
+          "场景": {
+            "name": "场景（已选 {s_chosen}/{s_total}）",
+            "data": {
+              "scenes": "勾选的场景"
+            }
+          }
+        }
+      },
+      "scenes": {
+        "title": "选择场景",
+        "description": "网关内共发现 {count} 个场景，勾选后会生成对应的场景按钮。可留空。",
+        "data": {
+          "scenes": "场景"
+        }
+      },
+      "reconfigure": {
+        "title": "修改网关地址",
+        "description": "当前接入 {gw}（{host}，{count} 个功能点）。网关换了 IP 或网段变更后，在这里改地址即可；集成会重新连接并校验网关身份，已接入的功能点不受影响。",
+        "data": {
+          "host": "网关 IP"
+        }
+      },
+      "gateway": {
+        "title": "第 2 / 3 步 · 选择网关",
+        "description": "{account_note}\n\n从局域网扫描结果中选择要接入的网关。",
+        "data": {
+          "gateway": "发现到的网关"
+        }
+      },
+      "auth_cloud": {
+        "title": "第 1 / 3 步 · 登录 HDL 账号",
+        "description": "使用 HDL App 的账号登录。",
+        "data": {
+          "account": "HDL 账号（手机号 / 邮箱）",
+          "password": "输入密码"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接该网关：请确认 IP 正确、网络互通并允许本地连接。",
+      "no_functions": "已连上网关，但网关内没有读到任何功能点。请确认网关工程已配置设备功能。",
+      "no_selection": "请至少勾选一个功能点。",
+      "need_host": "请填写网关地址。",
+      "invalid_host": "填写的地址无法识别，请填 IP（如 192.168.1.10）或网段（如 192.168.1.0/24）。",
+      "wrong_gateway": "这个地址上是另一台 HDL 网关（网关编号不一致）。请填写原网关的新地址，或改用「添加网关」接入这台新网关。",
+      "cloud_need_credentials": "请填写 HDL 账号与密码",
+      "cloud_auth_failed": "HDL 账号或密码不正确",
+      "cloud_unavailable": "连不上 HDL 云端，请检查外网后重试",
+      "cloud_no_home": "该账号下没有可用住宅",
+      "cloud_no_secret": "该住宅没有可用密钥，可改用手动填写",
+      "cloud_error": "HDL 云端返回错误，请稍后重试",
+      "cloud_rate_limited": "HDL 云端限流了，请等一会儿再试",
+      "cloud_not_configured": "缺少云端签名凭据：请把凭据放在配置目录的 hdl_link_cloud.json"
+    },
+    "abort": {
+      "already_configured": "该网关已经完成接入。",
+      "reconfigure_successful": "网关地址已更新，集成已重新加载。",
+      "resync_done": "功能点与场景已同步，集成正在重新加载。",
+      "no_functions": "网关里没有读到任何功能点或场景。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HDL LINK 选项",
+        "description": "网关 {host}，当前接入 {count} 个功能点。选一项继续：",
+        "menu_options": {
+          "cloud": "用 HDL 账号获取设备密钥",
+          "rescan": "同步新功能点与场景",
+          "space": "重新整理空间",
+          "basic": "轮询与本地密钥",
+          "vad": "无驱动反向控制（Studio / 面板可控 HA）"
+        }
+      },
+      "rescan": {
+        "title": "同步新功能点与场景",
+        "description": "已重新读取网关 {host}：原本接入 {existing} 个功能点，网关当前可用 {total} 个功能点、{scenes} 个场景，其中新增 {new} 个。\n勾上的就是最终保留的功能点与场景；取消勾选是停用（可重新勾选恢复），保存前会先把影响列给你确认。\n{hint}",
+        "menu_options": {
+          "bulk_all_entities": "全选功能点（清空场景）",
+          "bulk_all_scenes": "全选场景（清空功能点）",
+          "bulk_all_both": "全选功能点与场景",
+          "bulk_clear_entities": "清除已选功能点",
+          "bulk_clear_scenes": "清除已选场景",
+          "bulk_clear_all": "全部清除已选",
+          "bulk_pick": "手动逐个挑选"
+        },
+        "sections": {
+          "功能": {
+            "name": "功能点（已选 {e_chosen}/{e_total}）",
+            "data": {
+              "entities": "勾选的功能点"
+            }
+          },
+          "场景": {
+            "name": "场景（已选 {s_chosen}/{s_total}）",
+            "data": {
+              "scenes": "勾选的场景"
+            }
+          }
+        }
+      },
+      "basic": {
+        "title": "轮询与本地密钥",
+        "description": "网关 {host}：状态变化由网关主动上报，这里的间隔是兜底回读——越短越跟手、请求越多，填 0 就完全靠网关上报。",
+        "data": {
+          "poll_interval": "兜底回读间隔（秒，0 = 只靠上报）",
+          "local_secret": "部署密钥（16 位，留空表示不修改）"
+        }
+      },
+      "vad": {
+        "title": "无驱动反向控制",
+        "description": "把勾选好的 HA 实体作为一台三方设备接入网关 {host}，这样 HDL 的面板与 App 也能控制它们，状态会同步回 HDL。\n入网需要：{hint}。\n打开开关保存即生效，失败会每分钟自动重试。",
+        "data": {
+          "vad_enabled": "启用反向控制",
+          "vad_device_name": "设备名称（显示在 HDL 设备表）",
+          "vad_mac": "设备 MAC（平台登记值）",
+          "vad_secret": "平台密钥（与 macKey 二选一）",
+          "vad_mac_key": "平台 macKey（与密钥二选一，两个都填以它为准）",
+          "vad_oid": "设备 oid（可留空，按 MAC 自动生成）",
+          "vad_entities": "要接入 HDL 的 HA 实体"
+        }
+      },
+      "cloud": {
+        "title": "用 HDL 账号获取设备密钥",
+        "description": "密钥按这台网关所属住宅自动匹配，不用选住宅。电脑上还留着有效登录时会直接取，登录过期才需要重新输一次账号密码。",
+        "data": {
+          "account": "HDL 账号（手机号 / 邮箱）",
+          "password": "输入密码"
+        }
+      },
+      "space": {
+        "title": "重新整理空间",
+        "description": "按平台住宅的空间表重排房间与设备。提交前先看清这次会动什么：\n- 整理后共 {rooms} 间房（新增 {added} 间，改名 {renamed} 间{renamed_names}）\n- 重新分房 {kept} 台，其中换房间的 {moved} 台\n- 设备库 {parked_before} → {parked} 台\n手动摆过的位置一律保留；点「提交」才开始整理。"
+      },
+      "rescan_confirm": {
+        "title": "确认停用这些设备？",
+        "description": "保存后有 {n_entities} 个功能点、{n_scenes} 个场景会停止使用：\n功能点：{entities}\n场景：{scenes}\n\n它们不是被删除：entity_id、名称、图标、区域和历史都留着，3D 里的位置也保留，重新勾选后原地恢复。确认后集成自动重载。",
+        "menu_options": {
+          "apply_rescan": "确认停用并保存",
+          "rescan": "返回修改勾选"
+        }
+      }
+    },
+    "error": {
+      "vad_mac": "MAC 需为 16 位十六进制（可带冒号）。",
+      "vad_oid": "oid 需为 16 位十六进制。",
+      "vad_key": "平台密钥与 macKey 至少填一个。",
+      "vad_entities": "请至少勾选一个 HA 实体。",
+      "cloud_need_credentials": "请填写 HDL 账号与密码",
+      "cloud_auth_failed": "HDL 账号或密码不正确",
+      "cloud_unavailable": "连不上 HDL 云端，请检查外网后重试",
+      "cloud_no_home": "该账号下没有可用住宅",
+      "cloud_no_secret": "该住宅没有可用密钥，可改用手动填写",
+      "cloud_error": "HDL 云端返回错误，请稍后重试",
+      "cloud_rate_limited": "HDL 云端限流了，请等一会儿再试",
+      "cloud_not_configured": "缺少云端签名凭据：请把凭据放在配置目录的 hdl_link_cloud.json",
+      "no_selection": "至少要勾选一个功能点或场景，或者用「全部清除已选」明确清空。"
+    },
+    "abort": {
+      "resync_done": "功能点与场景已同步，集成正在重新加载。",
+      "no_functions": "网关里没有读到任何功能点或场景。",
+      "cannot_connect": "连不上网关，请检查地址和网络后重试。",
+      "space_resync_done": "空间已重新整理，房间与设备落位已更新。",
+      "space_unavailable": "没能读到住宅空间表（网关离线或平台里没有户型），这次没有改动布局。"
+    }
+  }
+}

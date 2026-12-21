@@ -1,0 +1,202 @@
+{
+    "config": {
+        "step": {
+            "user": {
+                "title": "Add an HDL gateway",
+                "description": "Three steps: sign in to HDL, choose the gateway, then pick the functions and scenes to expose.\n\nWhen you are not signed in, adding a gateway takes you to the sign-in page first: the token is stored locally and the gateway search on your LAN starts straight away. While the token is valid you will not be asked to sign in again."
+            },
+            "manual": {
+                "title": "Enter gateway IP or subnet",
+                "description": "Enter the LAN IP of the HDL main gateway (MGWIP / LINK gateway), or a subnet to probe, e.g. 192.168.1.0/24.",
+                "data": {
+                    "host": "Gateway IP or subnet",
+                    "back": "Back (turn it on, then submit)"
+                }
+            },
+            "entities": {
+                "title": "Step 3 of 3 - Choose functions and scenes",
+                "description": "{host}: {supported} functions, {scene_count} scenes{stats_note}.\n\n{key_line}{hint}",
+                "menu_options": {
+                    "bulk_finish_both": "Add everything (functions + scenes)",
+                    "bulk_finish_entities": "Add functions only",
+                    "bulk_finish_scenes": "Add scenes only",
+                    "bulk_pick": "Pick manually",
+                    "step_back": "Back to gateway selection"
+                },
+                "data": {
+                    "back": "Back (choose a different gateway)"
+                },
+                "sections": {
+                    "功能": {
+                        "name": "Functions (selected {e_chosen}/{e_total})",
+                        "data": {
+                            "entities": "Selected functions"
+                        }
+                    },
+                    "场景": {
+                        "name": "Scenes (selected {s_chosen}/{s_total})",
+                        "data": {
+                            "scenes": "Selected scenes"
+                        }
+                    }
+                }
+            },
+            "scenes": {
+                "title": "Select scenes",
+                "description": "Found {count} scene(s) on the gateway. Selected scenes become scene buttons. You may leave it empty.",
+                "data": {
+                    "scenes": "Scenes"
+                }
+            },
+            "reconfigure": {
+                "title": "Change gateway address",
+                "description": "Currently connected to {gw} ({host}, {count} functions). If the gateway moved to a new IP, change the address here; the integration reconnects and verifies the gateway identity. Existing functions and entities stay unchanged.",
+                "data": {
+                    "host": "Gateway IP"
+                }
+            },
+            "gateway": {
+                "title": "Step 2 of 3 - Choose a gateway",
+                "description": "{account_note}\n\nSelect the gateway to add from the LAN scan results.",
+                "data": {
+                    "gateway": "Discovered gateways"
+                }
+            },
+            "auth_cloud": {
+                "title": "Step 1 of 3 - Sign in to HDL",
+                "description": "Sign in with your HDL App account.",
+                "data": {
+                    "account": "HDL account (phone / e-mail)",
+                    "password": "Enter password"
+                }
+            }
+        },
+        "error": {
+            "cannot_connect": "Cannot reach the gateway: check the IP, network reachability and that the gateway allows local connections.",
+            "no_functions": "Connected, but no function was returned. Make sure the gateway project has devices configured.",
+            "no_selection": "Select at least one function.",
+            "need_host": "Enter a gateway address.",
+            "invalid_host": "Unrecognized address. Use an IP (e.g. 192.168.1.10) or a subnet (e.g. 192.168.1.0/24).",
+            "wrong_gateway": "A different HDL gateway answered on this address (gateway id mismatch). Enter the new address of the original gateway, or add this gateway as a new hub.",
+            "cloud_need_credentials": "Enter both the HDL account and password",
+            "cloud_auth_failed": "Wrong HDL account or password",
+            "cloud_unavailable": "Cannot reach HDL Cloud, check the internet connection",
+            "cloud_no_home": "No house found for this account",
+            "cloud_no_secret": "No secret available for this house, enter it manually instead",
+            "cloud_error": "HDL Cloud returned an error, try again later",
+            "cloud_rate_limited": "HDL Cloud is rate limiting; please retry in a moment",
+            "cloud_not_configured": "Cloud signing credentials missing: put them in hdl_link_cloud.json in the config folder"
+        },
+        "abort": {
+            "already_configured": "This gateway is already configured.",
+            "reconfigure_successful": "Gateway address updated; the integration has been reloaded.",
+            "resync_done": "Functions and scenes synced; the integration is reloading.",
+            "no_functions": "No function or scene was returned by the gateway."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "HDL LINK Options",
+                "description": "Gateway {host}, currently {count} function(s). What do you want to change?",
+                "menu_options": {
+                    "cloud": "Get the device key with an HDL account",
+                    "rescan": "Sync new functions and scenes",
+                    "basic": "Polling and local secret",
+                    "vad": "Driverless reverse control (Studio/panel controls HA)",
+                    "space": "Re-layout space"
+                }
+            },
+            "rescan": {
+                "title": "Sync new functions and scenes",
+                "description": "Re-read the list from gateway {host}: {existing} function(s) currently added, {total} available, {scenes} scene(s), {new} new item(s).\nWhat you leave checked is kept; unchecked items are disabled (re-check to restore), and you will see what is affected before saving.\n{hint}",
+                "menu_options": {
+                    "bulk_all_entities": "Select all functions (clear scenes)",
+                    "bulk_all_scenes": "Select all scenes (clear functions)",
+                    "bulk_all_both": "Select all functions and scenes",
+                    "bulk_clear_entities": "Clear selected functions",
+                    "bulk_clear_scenes": "Clear selected scenes",
+                    "bulk_clear_all": "Clear all selections",
+                    "bulk_pick": "Pick one by one"
+                },
+                "sections": {
+                    "功能": {
+                        "name": "Functions (selected {e_chosen}/{e_total})",
+                        "data": {
+                            "entities": "Selected functions"
+                        }
+                    },
+                    "场景": {
+                        "name": "Scenes (selected {s_chosen}/{s_total})",
+                        "data": {
+                            "scenes": "Selected scenes"
+                        }
+                    }
+                }
+            },
+            "basic": {
+                "title": "Polling and local secret",
+                "description": "Gateway {host}: state changes are pushed by the gateway. Set a fallback poll interval in seconds (0 = off).",
+                "data": {
+                    "poll_interval": "Fallback poll interval (s, 0 = off)",
+                    "local_secret": "Local secret (16 chars, optional)"
+                }
+            },
+            "vad": {
+                "title": "Driverless reverse control",
+                "description": "Expose selected HA entities as one LINK local third-party device (A-device) on gateway {host}, so Studio / HDL App / panels can control them and states sync back.\nOnboarding needs the platform-registered mac plus macKey/secret: {hint}.\nSaving with it enabled starts onboarding immediately and retries every 60s.",
+                "data": {
+                    "vad_enabled": "Enable reverse control",
+                    "vad_device_name": "Device name (shown in HDL)",
+                    "vad_mac": "Device MAC (registered)",
+                    "vad_secret": "Platform secret (either this or macKey, used as auth.mac_key)",
+                    "vad_mac_key": "macKey (takes priority when both filled)",
+                    "vad_oid": "Device oid (16 hex, derived from MAC when empty)",
+                    "vad_entities": "HA entities to expose to HDL"
+                }
+            },
+            "cloud": {
+                "title": "Get the device key with an HDL account",
+                "description": "With a valid local token the key is fetched directly; sign-in is only asked after the token expires. The key is matched to the gateway's own home automatically.",
+                "data": {
+                    "account": "HDL account (phone / e-mail)",
+                    "password": "Enter password"
+                }
+            },
+            "space": {
+                "title": "Re-layout space",
+                "description": "Re-layout rooms and devices from the platform home layout. Before you submit:\n- {rooms} room(s) after the tidy-up (new {added}, renamed {renamed}{renamed_names})\n- {kept} device(s) re-distributed, {moved} of them change room\n- Device library {parked_before} → {parked}\nPositions you placed by hand are always kept. Click submit to start."
+            },
+            "rescan_confirm": {
+                "title": "Disable these devices?",
+                "description": "After saving, {n_entities} function(s) and {n_scenes} scene(s) stop being used:\nFunctions: {entities}\nScenes: {scenes}\n\nThey are not deleted: entity_id, name, icon, area and history are kept, and their position in the floor plan stays. Re-check them to restore in place. The integration reloads after you confirm.",
+                "menu_options": {
+                    "apply_rescan": "Yes, disable and save",
+                    "rescan": "Back to selection"
+                }
+            }
+        },
+        "error": {
+            "vad_mac": "MAC must be 16 hex chars (colons allowed).",
+            "vad_oid": "oid must be 16 hex chars.",
+            "vad_key": "Provide macKey or Secret.",
+            "vad_entities": "Select at least one entity.",
+            "cloud_need_credentials": "Enter both the HDL account and the password",
+            "cloud_auth_failed": "Wrong HDL account or password",
+            "cloud_unavailable": "Cannot reach HDL Cloud, check the internet connection",
+            "cloud_no_home": "No home found under this account",
+            "cloud_no_secret": "This home has no usable key, fill it in manually instead",
+            "cloud_error": "HDL Cloud returned an error, try again later",
+            "cloud_rate_limited": "HDL Cloud is rate limiting; please retry in a moment",
+            "cloud_not_configured": "Cloud signing credentials missing: put them in hdl_link_cloud.json in the config folder",
+            "no_selection": "Select at least one function or scene, or use \"clear all\" to empty the list on purpose."
+        },
+        "abort": {
+            "resync_done": "Functions and scenes synced. The integration is reloading.",
+            "no_functions": "No functions or scenes were found on the gateway.",
+            "cannot_connect": "Cannot reach the gateway. Check the address and network, then retry.",
+            "space_unavailable": "Could not read the home layout from platform or gateway. Nothing was changed.",
+            "space_resync_done": "Space re-laid out. Rooms and device positions are updated."
+        }
+    }
+}
