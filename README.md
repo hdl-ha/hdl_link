@@ -1,3 +1,5 @@
+<p align="center"><img src="custom_components/hdl_link/brand/logo.png" alt="HDL" width="240"></p>
+
 # HDL LINK for Home Assistant
 
 [![Hassfest](https://github.com/hdl-ha/hdl_link/actions/workflows/hassfest.yaml/badge.svg)](https://github.com/hdl-ha/hdl_link/actions/workflows/hassfest.yaml)
@@ -71,13 +73,6 @@ HA 里只有两层：**功能点**（每个功能点就是一个实体）和**�
 - **整宅总览**：楼层多了以后，平面图顶部多出「整宅」，把各层铺在同一张图纸上；再点「3D」可以整栋楼一起看。
 - **自动落位**：第一次接入时按住宅把楼层、房间建好，房间按类型给常见尺寸，设备放进各自房间，之后你改过的位置不会被覆盖。设备多的房间只摆前几台，其余折成「还有 N 个」；名字里看不出房间的场景按钮留在左侧设备库，卫生间、衣帽间这类小房间不接收来路不明的设备。
 - **多住宅**：接了多个住宅时，楼层标签左边出现空间下拉，切过去就是那套房子自己的楼层、房间与设备。
-
-卡片参数：
-
-```yaml
-type: custom:hdl-link-room-card
-height: 460       # 卡片高度，单位 px
-```
 
 ---
 
