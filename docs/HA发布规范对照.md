@@ -53,3 +53,15 @@ HA 官方没有「第三方付费上架」通道，Core 集成只能通过 `home
 - 增加 `quality_scale.yaml` 并逐条标注，之后再在 manifest 声明 `quality_scale`（未逐条落实前不声明，避免虚标）。
 - 打首个 release：`v3.9.4`，release notes 用中文，附升级说明。
 - 把 `docs/迭代与修改记录.md` 与用户手册 `HDL LINK 集成使用手册.docx` 的版本号与 release 对齐。
+
+## 五、CI 实测结果（2026-12-21）
+
+仓库 `https://github.com/hdl-ha/hdl_link` 三个工作流已全部通过：
+
+| 工作流 | 结果 | 关键修复 |
+| --- | --- | --- |
+| Hassfest | 通过 | `manifest.json` 声明 `after_dependencies: ["lovelace"]`（代码里读 `LOVELACE_DATA` 建仪表盘，hassfest 要求显式声明） |
+| HACS | 通过 | 仓库 topics 从空补到 `home-assistant / hacs / hacs-integration / hdl / smart-home / home-automation` |
+| Tests | 通过 | 15 个测试脚本全绿：测试桩补 `online` 与写成功返回值、地板 preset 断言改中文标签与 35 ℃ 上限、`load_credentials` 不再缓存失败结果 |
+
+本地跑测试用隔离 virtualenv（`pip install "homeassistant>=2025.1"`），CI 的 `tests.yaml` 同样先装 HA 再逐个跑 `tests/test_*.py`。
