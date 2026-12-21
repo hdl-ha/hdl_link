@@ -358,7 +358,9 @@ const CSS = `
   .boot {
     position: absolute; inset: 0; z-index: 24;
     display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(180deg, var(--ui-bg1) 0%, var(--ui-bg2) 60%, var(--ui-bg3) 100%);
+    background:
+      radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--ui-accent) 13%, transparent) 0%, transparent 56%),
+      linear-gradient(180deg, var(--ui-bg1) 0%, var(--ui-bg2) 60%, var(--ui-bg3) 100%);
     background-color: #eef1f3;
     transition: opacity .26s ease, visibility .26s ease;
   }
@@ -375,7 +377,13 @@ const CSS = `
     border: 1px solid var(--ui-brd3);
     box-shadow: 0 12px 40px var(--ui-shadow-strong);
   }
-  .boot .bin { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .boot .bin {
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    padding: 18px 26px; border-radius: 14px;
+    background: color-mix(in srgb, var(--ui-bg2) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ui-brd3) 70%, transparent);
+    box-shadow: 0 12px 40px color-mix(in srgb, #000 26%, transparent);
+  }
   .boot .bring {
     width: 26px; height: 26px; border-radius: 50%;
     border: 2px solid var(--ui-brd3); border-top-color: var(--ui-accent);
@@ -6810,6 +6818,8 @@ class RoomView {
     this._loaded = false;
     this._loadBad = '';
     this._offline = false;
+    this._bootShown = false;
+    this._pendingApply = null;
     this._bootArm(30000);
 
     this._buildMenu();
@@ -6827,6 +6837,7 @@ class RoomView {
   }
 
   async _bootScene() {
+    this._bootText('同步数据加载中…', '正在加载 3D 引擎');
     try {
       await loadThree();
     } catch (err) {
@@ -6835,6 +6846,7 @@ class RoomView {
     }
     if (this._disposed || this.scene) return;
     this._bootArm();
+    this._bootText('同步数据加载中…', '正在构建空间视图与设备');
     try {
       this.scene = this._makeScene();
     } catch (err) {
@@ -6842,6 +6854,11 @@ class RoomView {
       return;
     }
     this.scene.showNames = this.showNames;
+    if (this._pendingApply) {
+      const pending = this._pendingApply;
+      this._pendingApply = null;
+      this._apply(pending);
+    }
     if (this._hass && !this._loaded) this._load();
   }
 
@@ -6948,9 +6965,26 @@ class RoomView {
     const b = this.el && this.el.boot;
     if (b) {
       b.classList.remove('out', 'failed');
-      b.classList.add('pre');
+      if (!this._bootShown) b.classList.add('pre');
+    }
+    if (b && !this._bootShown) {
+      this._bootShow = setTimeout(() => {
+        this._bootShow = null;
+        if (this._bootGone || this._disposed || !this.el.boot) return;
+        this._bootShown = true;
+        this.el.boot.classList.remove('pre');
+      }, _warmBooted ? 1200 : 0);
     }
     this._bootTimer = setTimeout(() => this._bootFail(), wait);
+  }
+
+  _bootText(title, sub) {
+    const b = this.el && this.el.boot;
+    if (!b) return;
+    const bt = b.querySelector('.bt');
+    const bs = b.querySelector('.bs');
+    if (bt && title) bt.textContent = title;
+    if (bs && sub) bs.textContent = sub;
   }
 
   _bootDone() {
@@ -6983,8 +7017,18 @@ class RoomView {
     }
     const b = this.el && this.el.boot;
     if (b) {
-      b.classList.remove('failed', 'out');
-      b.classList.add('pre');
+      b.classList.remove('failed');
+      if (b.classList.contains('pre')) {
+        this._bootShown = false;
+      } else {
+        b.classList.add('out');
+        this._bootHold = setTimeout(() => {
+          this._bootHold = null;
+          b.classList.add('pre');
+          b.classList.remove('out');
+          this._bootShown = false;
+        }, 300);
+      }
     }
   }
 
@@ -7009,8 +7053,8 @@ class RoomView {
     if (!text && this.hass && (this._bootRetry || 0) < 5) {
       this._bootRetry = (this._bootRetry || 0) + 1;
       const back = [0, 1500, 3000, 5000, 8000, 8000][this._bootRetry] || 8000;
-      b.classList.remove('out', 'failed');
-      b.classList.add('pre');
+      b.classList.remove('out', 'failed', 'pre');
+      this._bootShown = true;
       if (bt) bt.textContent = '同步数据加载中…';
       if (bs) bs.textContent = `正在读取空间数据 · 第 ${this._bootRetry} / 5 次`;
       this._status(`正在读取空间数据 · 第 ${this._bootRetry} / 5 次`, '');
@@ -7028,6 +7072,7 @@ class RoomView {
     }
     b.classList.remove('pre', 'out');
     b.classList.add('failed');
+    this._bootShown = true;
     if (bt) bt.textContent = text || '同步数据加载失败';
     if (bs) {
       bs.textContent = reason
@@ -7063,10 +7108,14 @@ class RoomView {
     this._bootWait = (this._bootWait || 0) + 1;
     const bt = b.querySelector('.bt');
     const bs = b.querySelector('.bs');
-    b.classList.remove('out', 'failed');
-    b.classList.add('pre');
+    if (this._bootShow) {
+      clearTimeout(this._bootShow);
+      this._bootShow = null;
+    }
+    b.classList.remove('out', 'failed', 'pre');
+    this._bootShown = true;
     if (bt) bt.textContent = '同步数据加载中…';
-    if (bs) bs.textContent = `正在读取空间数据 · 第 ${this._bootWait} 次`;
+    if (bs) bs.textContent = `集成正在启动，等它注册完成 · 第 ${this._bootWait} 次`;
     this._status(`正在读取空间数据 · 第 ${this._bootWait} 次`, '');
     if (this._bootWait > 40) {
       this._bootFail('集成未就绪', detail || '一分钟内没有取到空间数据');
@@ -7078,7 +7127,7 @@ class RoomView {
       if (this._disposed) return;
       this._loaded = false;
       this._load();
-    }, 1500);
+    }, 900);
   }
 
   _applyLang() {
@@ -7645,7 +7694,26 @@ class RoomView {
     }
     this._loaded = true;
     try {
-      const res = await this._ws({ type: WS_GET }, 6000);
+      const res = await this._ws({ type: WS_GET }, 2500);
+      const empty =
+        !res ||
+        (!(Array.isArray(res.devices) && res.devices.length) &&
+          !(Array.isArray(res.unplaced) && res.unplaced.length));
+      const retry = this._devRetry || 0;
+      if (empty && res && res.online !== false && retry < 3) {
+        this._devRetry = retry + 1;
+        this._status('正在同步设备…', '');
+        this._bootText('同步数据加载中…', '设备同步进行中');
+        if (this._readyTimer) clearTimeout(this._readyTimer);
+        this._readyTimer = setTimeout(() => {
+          this._readyTimer = null;
+          if (this._disposed) return;
+          this._loaded = false;
+          this._load();
+        }, 1000);
+        return;
+      }
+      this._devRetry = 0;
       this._apply(res);
     } catch (err) {
       const code = String((err && (err.code || err.error)) || '');
@@ -7685,7 +7753,10 @@ class RoomView {
   }
 
   _apply(res) {
-    if (!this.scene) return;
+    if (!this.scene) {
+      this._pendingApply = res;
+      return;
+    }
     this._loadBad = '';
     this.scene._tParts = {};
     this._data = res;
