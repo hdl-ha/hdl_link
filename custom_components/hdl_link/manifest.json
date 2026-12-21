@@ -1,6 +1,9 @@
 {
   "domain": "hdl_link",
   "name": "HDL LINK",
+  "after_dependencies": [
+    "lovelace"
+  ],
   "codeowners": [
     "@hdl-ha"
   ],
