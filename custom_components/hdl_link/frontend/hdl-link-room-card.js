@@ -1459,6 +1459,18 @@ class RoomScene {
     if (!force && w === this.width && h === this.height && this._ratio) return;
     this.width = w;
     this.height = h;
+    if (this._lite) {
+      if (this._ratio !== 0.7) {
+        this._ratio = 0.7;
+        this.renderer.setPixelRatio(0.7);
+      }
+      this._dragScaled = false;
+      this.renderer.setSize(w, h, false);
+      const aspL = w / Math.max(h, 1);
+      if (Math.abs(aspL - (this._fitAspect || 0)) > 0.012) this._fitCamera();
+      else this._placeCamera(this._fitVals);
+      return;
+    }
     const dprNow = window.devicePixelRatio || 1;
     const dprCap = Math.min(dprNow, 2);
     const lo = Math.min(this._lite ? 0.6 : this._heavyK < 1 ? 0.85 : 1.15, dprNow);
@@ -1515,7 +1527,7 @@ class RoomScene {
   }
 
   _autoQuality(avgMs) {
-    if (!this.renderer || this._interacting || this._gliding) return;
+    if (!this.renderer || this._interacting || this._gliding || this._lite) return;
     const k = this._heavyK || 1;
     if (avgMs > 40 && k <= 0.56 && !this._lite) {
       this.setLite(true);
@@ -4615,7 +4627,7 @@ class RoomScene {
   }
 
   _noShadow() {
-    return !!(this.allFloors && this.viewMode !== 'plan');
+    return !!this._lite || !!(this.allFloors && this.viewMode !== 'plan');
   }
 
   _applyViewVisuals() {
@@ -4686,7 +4698,7 @@ class RoomScene {
     if (this._site) this._site.visible = !plan;
     const heavy = this.allFloors && !plan;
     if (this.renderer && !this._interacting) {
-      this.renderer.shadowMap.enabled = !heavy;
+      this.renderer.shadowMap.enabled = !heavy && !this._lite;
       this._shadowPending = heavy;
     }
     if (this._heavyView !== heavy) {
