@@ -1037,6 +1037,7 @@ class RoomScene {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     container.appendChild(this.renderer.domElement);
+    this._detectGpu();
 
     this.scene = new THREE.Scene();
     this.scene.background = NEON_BG;
@@ -1340,6 +1341,8 @@ class RoomScene {
       rsz: this._rszMs ?? null,
       shadow: this.renderer?.shadowMap?.enabled ?? null,
       shadowPending: !!this._shadowPending,
+      lite: !!this._lite,
+      gpu: this._gpuName || null,
       fov: this._fitVals ? Math.round(this._fitVals.viewH * 1000) / 1000 : null,
       fits: this._fitN || 0,
       zoom: Math.round((this.zoom || 1) * 1000) / 1000,
@@ -1449,7 +1452,7 @@ class RoomScene {
     this.height = h;
     const dprNow = window.devicePixelRatio || 1;
     const dprCap = Math.min(dprNow, 2);
-    const lo = Math.min(this._heavyK < 1 ? 0.85 : 1.15, dprNow);
+    const lo = Math.min(this._lite ? 0.6 : this._heavyK < 1 ? 0.85 : 1.15, dprNow);
     const budget = 4.6e6;
     const base = Math.max(lo, Math.min(dprCap, Math.sqrt(budget / Math.max(1, w * h))));
     this._baseRatio = base;
@@ -1476,9 +1479,39 @@ class RoomScene {
     this._resize(true);
   }
 
+  setLite(on) {
+    if (!this.renderer || this._lite === on) return;
+    this._lite = on;
+    if (on) {
+      this.renderer.shadowMap.enabled = false;
+      this.renderer.shadowMap.needsUpdate = false;
+      this._heavyK = 0.6;
+    }
+    if (!this._fitVals) return;
+    this._resize(true);
+    this._kick();
+  }
+
+  _detectGpu() {
+    try {
+      const gl = this.renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
+      this._gpuName = name.slice(0, 90);
+      if (/swiftshader|software|basic render|llvmpipe|lavapipe|mesa offscreen/i.test(name)) {
+        this.setLite(true);
+      }
+    } catch (_e) {
+    }
+  }
+
   _autoQuality(avgMs) {
     if (!this.renderer || this._interacting || this._gliding) return;
     const k = this._heavyK || 1;
+    if (avgMs > 40 && k <= 0.56 && !this._lite) {
+      this.setLite(true);
+      return;
+    }
     if (avgMs > 26 && k > 0.55) this.setHeavyK(k - 0.1);
     else if (avgMs < 15 && k < 1) this.setHeavyK(k + 0.05);
   }
@@ -1820,6 +1853,7 @@ class RoomScene {
   }
 
   _initPost() {
+    if (this._lite) return;
     const r = this.renderer;
     if (!r) return;
     const size = r.getDrawingBufferSize(new THREE.Vector2());
@@ -1958,6 +1992,13 @@ class RoomScene {
 
   _draw() {
     const r = this.renderer;
+    if (this._lite) {
+      r.setRenderTarget(null);
+      r.render(this.scene, this.camera);
+      this._sceneCalls = r.info.render.calls;
+      this._sceneTris = r.info.render.triangles;
+      return;
+    }
     if (this._matComp && this._rtMain) {
       const u = this._matComp.uniforms;
       u.uAA.value = 1;
