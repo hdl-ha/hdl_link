@@ -129,6 +129,15 @@ SECTION_FUNCS = "功能"
 SECTION_SCENES = "场景"
 COLLAPSE_AT = 10
 FIELD_TITLES = {"entities": "功能", "scenes": "场景"}
+EN_FIELD_TITLES = {"entities": "functions", "scenes": "scenes"}
+EN_QUICK: dict[str, str] = {
+    QUICK_ALL_ENTITIES: "Select all functions",
+    QUICK_ALL_SCENES: "Select all scenes",
+    QUICK_ALL_BOTH: "Select all functions and scenes",
+    QUICK_CLEAR_ENTITIES: "Clear selected functions",
+    QUICK_CLEAR_SCENES: "Clear selected scenes",
+    QUICK_CLEAR_ALL: "Clear everything",
+}
 
 
 def platform_of(spk: str) -> str:
@@ -599,16 +608,33 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         hint = ""
         n_e, n_s = self._counts(supported, scene_options)
         if self._bulk and self._clearing:
-            kept = "、".join(FIELD_TITLES[k] for k in ("entities", "scenes") if k in self._bulk)
-            gone = "、".join(FIELD_TITLES[k] for k in ("entities", "scenes") if k in self._clearing)
-            hint = f"已按「{self._action}」更新：{kept}全选、{gone}已清空，现为 {n_e} 个功能点、{n_s} 个场景。"
+            kept = self._field_names(self._bulk)
+            gone = self._field_names(self._clearing)
+            hint = self._t(
+                f"已按「{self._action_name()}」更新：{kept}全选、{gone}已清空，"
+                f"现为 {n_e} 个功能点、{n_s} 个场景。",
+                f"Applied {self._action_name()!r}: {kept} selected, {gone} cleared. "
+                f"Now {n_e} functions, {n_s} scenes.",
+            )
         elif self._clearing:
-            names = "、".join(FIELD_TITLES[k] for k in ("entities", "scenes") if k in self._clearing)
-            hint = f"已清除「{names}」：现为 {n_e} 个功能点、{n_s} 个场景。"
+            names = self._field_names(self._clearing)
+            hint = self._t(
+                f"已清除「{names}」：现为 {n_e} 个功能点、{n_s} 个场景。",
+                f"Cleared {names}. Now {n_e} functions, {n_s} scenes.",
+            )
         elif self._bulk:
-            hint = f"已按「{self._action}」更新勾选：现为 {n_e} 个功能点、{n_s} 个场景。"
+            hint = self._t(
+                f"已按「{self._action_name()}」更新勾选：现为 {n_e} 个功能点、{n_s} 个场景。",
+                f"Applied {self._action_name()!r}. Now {n_e} functions, {n_s} scenes.",
+            )
         else:
-            hint = f"当前已选 {n_e} 个功能点、{n_s} 个场景。" if (n_e or n_s) else ""
+            picked = bool(n_e or n_s)
+            hint = self._t(
+                f"当前已选 {n_e} 个功能点、{n_s} 个场景。" if picked
+                else "还没有选择，从下面选一项继续。",
+                f"Selected so far: {n_e} functions, {n_s} scenes." if picked
+                else "Nothing picked yet - choose one of the options below.",
+            )
         unsupported = len(self._functions) - len(supported)
         stats_note = (
             self._t(f"，其中 {unsupported} 个类型暂不支持", f"; {unsupported} types are not supported")
@@ -795,6 +821,18 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def _t(self, zh: str, en: str) -> str:
         return en if self._lang().startswith("en") else zh
+
+    def _en(self) -> bool:
+        return self._lang().startswith("en")
+
+    def _field_names(self, fields: set[str]) -> str:
+        titles = EN_FIELD_TITLES if self._en() else FIELD_TITLES
+        return (", " if self._en() else "、").join(
+            titles[k] for k in ("entities", "scenes") if k in fields
+        )
+
+    def _action_name(self) -> str:
+        return EN_QUICK.get(self._action, self._action) if self._en() else self._action
 
     def _key_text(self) -> str:
 

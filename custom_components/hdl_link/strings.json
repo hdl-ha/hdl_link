@@ -14,14 +14,14 @@
                 }
             },
             "entities": {
-                "title": "Step 3 of 3 - Choose functions and scenes",
-                "description": "{host}: {supported} functions, {scene_count} scenes{stats_note}.\n\n{key_line}{hint}",
+                "title": "Step 3 of 3 - What to add",
+                "description": "{host}: {supported} functions, {scene_count} scenes{stats_note}.\nEach function becomes an entity in Home Assistant and each scene becomes a scene button. Picking here connects them right away, and you can add or disable them later under Configure.\n\n{key_line}{hint}",
                 "menu_options": {
                     "bulk_finish_both": "Add everything (functions + scenes)",
-                    "bulk_finish_entities": "Add functions only",
-                    "bulk_finish_scenes": "Add scenes only",
-                    "bulk_pick": "Pick manually",
-                    "step_back": "Back to gateway selection"
+                    "bulk_finish_entities": "Functions only",
+                    "bulk_finish_scenes": "Scenes only",
+                    "bulk_pick": "Pick manually (item by item)",
+                    "step_back": "Back (choose another gateway)"
                 },
                 "data": {
                     "back": "Back (choose a different gateway)"
