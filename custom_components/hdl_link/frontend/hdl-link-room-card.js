@@ -6906,7 +6906,7 @@ class RoomView {
     return Array.from(new Set(out)).sort((a, b) => b.length - a.length);
   }
 
-  _bootArm(wait = 12000) {
+  _bootArm(wait = 8000) {
     if (this._bootTimer) clearTimeout(this._bootTimer);
     if (this._bootHold) clearTimeout(this._bootHold);
     if (this._bootShow) clearTimeout(this._bootShow);
@@ -7003,7 +7003,7 @@ class RoomView {
         this._retryTimer = null;
         if (this._disposed || this._bootGone || !this.hass) return;
         if (this._bootTimer) clearTimeout(this._bootTimer);
-        this._bootTimer = setTimeout(() => this._bootFail(), 12000);
+        this._bootTimer = setTimeout(() => this._bootFail(), 8000);
         this._loaded = false;
         if (this.scene) this._load();
         else this._bootScene();
