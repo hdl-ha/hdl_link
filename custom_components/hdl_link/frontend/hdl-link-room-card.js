@@ -324,6 +324,31 @@ const CSS = `
   .ditem .rm.mk:hover { border-color: color-mix(in srgb, var(--ui-warm) 70%, transparent); color: var(--ui-accent); }
   .dempty { font-size: 11px; color: var(--ui-ink-dim); padding: 10px 4px; }
 
+  .boot {
+    position: absolute; inset: 0; z-index: 24;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, var(--ui-bg1) 0%, var(--ui-bg2) 60%, var(--ui-bg3) 100%);
+    background-color: #eef1f3;
+    transition: opacity .26s ease, visibility .26s ease;
+  }
+  .boot.out { opacity: 0; visibility: hidden; pointer-events: none; }
+  .boot .bin { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .boot .bring {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid var(--ui-brd3); border-top-color: var(--ui-accent);
+    animation: bootSpin .9s linear infinite;
+  }
+  .boot .bt { font-size: 12.5px; font-weight: 600; letter-spacing: .05em; color: var(--ui-ink-strong); }
+  .boot .bs { font-size: 11px; color: var(--ui-ink-dim); }
+  .boot .btr {
+    display: none; margin-top: 2px; padding: 4px 14px; border-radius: 999px; cursor: pointer;
+    font-size: 11.5px; color: var(--ui-ink); background: var(--ui-glass);
+    border: 1px solid var(--ui-brd); font-style: normal;
+  }
+  .boot.failed .bring { display: none; }
+  .boot.failed .btr { display: block; }
+  @keyframes bootSpin { to { transform: rotate(360deg); } }
+
   .status {
     position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
     font-size: 11.5px; color: var(--ui-ink); padding: 6px 14px; border-radius: 999px;
@@ -6315,6 +6340,11 @@ const EN_PHRASES = [
   ['待摆放', 'Unplaced'],
   ['已摆放', 'Placed'],
   ['客厅空间', 'Living space'],
+  ['同步数据加载中', 'Syncing data'],
+  ['正在读取空间与设备', 'Reading spaces and devices'],
+  ['同步数据加载失败', 'Sync failed'],
+  ['检查网关连接后重试', 'Check the gateway and retry'],
+  ['重新加载', 'Reload'],
 ];
 const EN_ATTRS = { placeholder: true, title: true, 'aria-label': true };
 const EN_SORTED = EN_PHRASES.slice().sort((a, b) => b[0].length - a[0].length);
@@ -6421,6 +6451,14 @@ class RoomView {
 
     root.innerHTML = `
       <div class="wrap">
+        <div class="boot">
+          <div class="bin">
+            <i class="bring"></i>
+            <b class="bt">同步数据加载中…</b>
+            <em class="bs">正在读取空间与设备</em>
+            <i class="btr">重新加载</i>
+          </div>
+        </div>
         <div class="scene"></div>
         <div class="labels"></div>
         <div class="hud">
@@ -6486,6 +6524,7 @@ class RoomView {
 
     this.el = {
       wrap: root.querySelector('.wrap'),
+      boot: root.querySelector('.boot'),
       scene: root.querySelector('.scene'),
       labels: root.querySelector('.labels'),
       meta: root.querySelector('.meta'),
@@ -6529,6 +6568,7 @@ class RoomView {
 
     this._applyLang();
     this._watchLang();
+    this._bootArm();
 
     this.scene = new RoomScene(this.el.scene, this.el.labels, {
       onPick: (dev) => {
@@ -6627,6 +6667,69 @@ class RoomView {
     (this._devices || []).forEach((d) => d && d.name && out.push(String(d.name)));
     (this._unplaced || []).forEach((d) => d && d.name && out.push(String(d.name)));
     return Array.from(new Set(out)).sort((a, b) => b.length - a.length);
+  }
+
+  _bootArm() {
+    if (this._bootTimer) clearTimeout(this._bootTimer);
+    if (this._bootHold) clearTimeout(this._bootHold);
+    this._bootHold = null;
+    this._bootGone = false;
+    this._bootAt = performance.now();
+    this._bootTimer = setTimeout(() => this._bootFail(), 12000);
+  }
+
+  _bootDone() {
+    if (this._bootTimer) {
+      clearTimeout(this._bootTimer);
+      this._bootTimer = null;
+    }
+    const b = this.el && this.el.boot;
+    if (!b || this._bootGone) return;
+    const left = 450 - (performance.now() - (this._bootAt || 0));
+    if (left > 0) {
+      if (!this._bootHold) this._bootHold = setTimeout(() => {
+        this._bootHold = null;
+        this._bootDone();
+      }, left);
+      return;
+    }
+    if (this._bootHold) {
+      clearTimeout(this._bootHold);
+      this._bootHold = null;
+    }
+    this._bootGone = true;
+    b.classList.remove('failed');
+    b.classList.add('out');
+    setTimeout(() => b.remove(), 340);
+  }
+
+  _bootFail() {
+    if (this._bootTimer) {
+      clearTimeout(this._bootTimer);
+      this._bootTimer = null;
+    }
+    if (this._bootHold) {
+      clearTimeout(this._bootHold);
+      this._bootHold = null;
+    }
+    const b = this.el && this.el.boot;
+    if (!b || this._bootGone) return;
+    b.classList.add('failed');
+    const bt = b.querySelector('.bt');
+    const bs = b.querySelector('.bs');
+    const tr = b.querySelector('.btr');
+    if (bt) bt.textContent = '同步数据加载失败';
+    if (bs) bs.textContent = '检查网关连接后重试';
+    if (tr && !tr._bound) {
+      tr._bound = true;
+      tr.addEventListener('click', () => {
+        this._bootArm();
+        b.classList.remove('failed');
+        if (bt) bt.textContent = '同步数据加载中…';
+        if (bs) bs.textContent = '正在读取空间与设备';
+        this._load();
+      });
+    }
   }
 
   _applyLang() {
@@ -7192,6 +7295,7 @@ class RoomView {
       this._apply(res);
     } catch (err) {
       this._status('读取空间失败：' + (err?.message || err), '');
+      this._bootFail();
     }
   }
 
@@ -7234,6 +7338,11 @@ class RoomView {
       } catch (_e) {
       }
       this._wsMs = 0;
+    }
+    const done = () => this._bootDone();
+    if (!this._bootGone) {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(done));
+      else done();
     }
   }
 
