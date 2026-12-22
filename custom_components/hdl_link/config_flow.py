@@ -419,7 +419,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         if not hosts:
             self._found = []
             return
-        self._found = await async_scan(hosts, timeout=30)
+        self._found = await async_scan(hosts, timeout=45)
 
     async def async_step_net(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
 
@@ -490,7 +490,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             elif not hosts:
                 errors["base"] = "invalid_host"
             elif is_range:
-                found = await async_scan(hosts, timeout=30)
+                found = await async_scan(hosts, timeout=45)
                 if found:
                     self._scan_net = raw
                 if not found:
