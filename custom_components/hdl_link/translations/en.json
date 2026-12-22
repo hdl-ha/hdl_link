@@ -69,6 +69,13 @@
           "account": "HDL account (phone / e-mail)",
           "password": "Enter password"
         }
+      },
+      "net": {
+        "title": "Step 2 of 3 - Choose a subnet",
+        "description": "{net_note}",
+        "data": {
+          "scan_net": "Subnet to scan"
+        }
       }
     },
     "error": {

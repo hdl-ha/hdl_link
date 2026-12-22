@@ -69,6 +69,13 @@
           "account": "HDL 账号（手机号 / 邮箱）",
           "password": "输入密码"
         }
+      },
+      "net": {
+        "title": "第 2 / 3 步 · 选择搜索网段",
+        "description": "{net_note}",
+        "data": {
+          "scan_net": "搜索网段"
+        }
       }
     },
     "error": {

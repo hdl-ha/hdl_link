@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 from typing import Any
 
@@ -52,7 +53,7 @@ from .cloud import (
     load_credentials,
     pick_house,
 )
-from .discovery import LAST_SCAN, async_scan, expand_hosts
+from .discovery import LAST_SCAN, async_scan, expand_hosts, local_ipv4_networks
 from .gateway import FunctionInfo, HdlGateway, GatewayInfo
 from .protocol import LinkError
 
@@ -61,6 +62,10 @@ LOGGER = logging.getLogger(__name__)
 MANUAL_HOST = "__manual__"
 
 RESCAN = "__rescan__"
+
+NET_STEP = "step_net"
+
+CONF_SCAN_NET = "scan_net"
 
 
 BACK_FIELD = "back"
@@ -276,6 +281,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         self._last_scenes: list[str] = []
         self._local_secret: str = ""
         self._found: list[GatewayInfo] | None = None
+        self._scan_net: str = ""
 
         self._cloud_account: str = ""
         self._cloud_password: str = ""
@@ -310,7 +316,16 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
         if user_input is None and self._found is None:
-            self._found = await async_scan([])
+            plan = self._scan_plan()
+            if plan is None:
+                return await self.async_step_net()
+            if plan:
+                self._scan_net = plan[0]
+                await self._async_scan_net(plan[0])
+            else:
+                self._found = await async_scan([])
+                if not self._found:
+                    return await self.async_step_manual()
 
         if user_input is not None:
             picked = str(user_input.get("gateway") or "")
@@ -320,6 +335,8 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             if picked == RESCAN:
                 self._found = None
                 return await self.async_step_gateway()
+            if picked == NET_STEP:
+                return await self.async_step_net()
             if picked == MANUAL_HOST:
                 return await self.async_step_manual()
             if not picked:
@@ -341,6 +358,8 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
                 label += f" · {gateway.model}"
             options.append(selector.SelectOptionDict(value=gateway.host, label=label))
         options.append(selector.SelectOptionDict(value=RESCAN, label="🔄 重新扫描局域网"))
+        if len(self._candidate_nets()) > 1 or self._scan_net:
+            options.append(selector.SelectOptionDict(value=NET_STEP, label="切换搜索网段"))
         options.append(selector.SelectOptionDict(value=MANUAL_HOST, label="手动输入网关 IP / 网段"))
         options.append(selector.SelectOptionDict(value=BACK_STEP, label="← 返回上一步（换账号重新登录）"))
 
@@ -359,6 +378,79 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=schema,
             errors=errors,
             description_placeholders={"account_note": self._account_note(), "scan_note": self._scan_note()},
+        )
+
+    def _candidate_nets(self) -> list[str]:
+
+        nets: list[str] = []
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            host = str(entry.data.get(CONF_HOST) or "").strip()
+            try:
+                cidr = str(ipaddress.IPv4Network(f"{host}/24", strict=False))
+            except ValueError:
+                continue
+            if cidr not in nets:
+                nets.append(cidr)
+        for net in local_ipv4_networks():
+            cidr = str(net.network)
+            if cidr.startswith("172.17."):
+                continue
+            if cidr not in nets:
+                nets.append(cidr)
+        if self._scan_net and self._scan_net not in nets:
+            nets.insert(0, self._scan_net)
+        return nets
+
+    def _scan_plan(self) -> list[str] | None:
+
+        nets = self._candidate_nets()
+        if len(nets) <= 1:
+            return nets
+        return None
+
+    async def _async_scan_net(self, cidr: str) -> None:
+
+        hosts, _is_range = expand_hosts(cidr)
+        if not hosts:
+            self._found = []
+            return
+        self._found = await async_scan(hosts, timeout=30)
+
+    async def async_step_net(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+
+        errors: dict[str, str] = {}
+        nets = self._candidate_nets()
+        if user_input is not None:
+            picked = str(user_input.get(CONF_SCAN_NET) or "").strip()
+            if picked == MANUAL_HOST:
+                return await self.async_step_manual()
+            if picked == BACK_STEP:
+                return await self.async_step_auth_cloud()
+            if not picked:
+                errors["base"] = "need_host"
+            else:
+                self._scan_net = picked
+                await self._async_scan_net(picked)
+                return await self.async_step_gateway()
+        else:
+            if not nets:
+                return await self.async_step_manual()
+
+        options = [selector.SelectOptionDict(value=item, label=item) for item in nets]
+        options.append(selector.SelectOptionDict(value=MANUAL_HOST, label="手动输入网关 IP / 网段"))
+        options.append(selector.SelectOptionDict(value=BACK_STEP, label="← 返回上一步（换账号重新登录）"))
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_SCAN_NET, default=self._scan_net or nets[0]): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.DROPDOWN)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="net",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"net_note": self._net_note(nets)},
         )
 
     async def _async_connect(self, host: str, errors: dict[str, str]) -> ConfigFlowResult | None:
@@ -394,6 +486,8 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "invalid_host"
             elif is_range:
                 found = await async_scan(hosts, timeout=30)
+                if found:
+                    self._scan_net = raw
                 if not found:
                     errors["base"] = "cannot_connect"
                     self._async_report_scan(hosts, LAST_SCAN)
@@ -902,16 +996,25 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             "Not signed in to HDL: for this gateway you can only enter the key manually or skip.",
         )
 
+    def _net_note(self, nets: list[str]) -> str:
+
+        joined = "、".join(nets)
+        return self._t(
+            f"检测到 {len(nets)} 个可搜索的网段：{joined}。选一个再搜。",
+            f"{len(nets)} searchable subnets found: {joined}. Pick one before scanning.",
+        )
+
     def _scan_note(self) -> str:
 
+        net = f"（网段 {self._scan_net}）" if self._scan_net else ""
         if self._found:
             return self._t(
-                "从局域网扫描结果中选择要接入的网关。",
-                "Pick the gateway to add from the LAN scan results.",
+                f"从局域网扫描结果{net}中选择要接入的网关。",
+                f"Pick the gateway to add from the LAN scan results{net}.",
             )
         return self._t(
-            "局域网扫描没有发现网关。可以点「🔄 重新扫描局域网」再试，或选「手动输入网关 IP / 网段」填一个网段（例如 192.168.10.0/24）。",
-            "The LAN scan found no gateway. Use “🔄 Rescan LAN” to retry, or choose “Enter gateway IP / subnet manually” and give a subnet such as 192.168.10.0/24.",
+            f"这个网段没有扫到网关{net}。还可以点「🔄 重新扫描局域网」再试，或选「手动输入网关 IP / 网段」填一个网段（例如 192.168.10.0/24）。",
+            f"No gateway answered in this subnet{net}. Use “🔄 Rescan LAN” to retry, or choose “Enter gateway IP / subnet manually” and give a subnet such as 192.168.10.0/24.",
         )
 
     async def _finish(self) -> ConfigFlowResult:
