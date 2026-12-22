@@ -752,17 +752,10 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             account = str(user_input.get(CONF_CLOUD_ACCOUNT) or "").strip()
             password = str(user_input.get(CONF_CLOUD_PASSWORD) or "")
-            app_key = str(user_input.get(CONF_CLOUD_APP_KEY) or "").strip()
-            app_secret = str(user_input.get(CONF_CLOUD_APP_SECRET) or "").strip()
-            if app_key and app_secret:
-                self._cloud_app_key = app_key
-                self._cloud_app_secret = app_secret
 
             self._cloud_account = account
             if not account or not password:
                 errors["base"] = "cloud_need_credentials"
-            elif not self._has_sign_credentials():
-                errors["base"] = "cloud_not_configured"
             else:
                 try:
                     await async_warm_credentials(self.hass)
@@ -791,26 +784,10 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
                 selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
             ),
         }
-        if not self._has_sign_credentials():
-            fields[vol.Optional(CONF_CLOUD_APP_KEY, default=self._cloud_app_key)] = selector.TextSelector(
-                selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT)
-            )
-            fields[vol.Optional(CONF_CLOUD_APP_SECRET, default=self._cloud_app_secret)] = selector.TextSelector(
-                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-            )
         return self.async_show_form(
             step_id=AUTH_CLOUD,
             data_schema=vol.Schema(fields),
             errors=errors,
-            description_placeholders={"sign_note": self._sign_note()},
-        )
-
-    def _sign_note(self) -> str:
-        if self._has_sign_credentials():
-            return ""
-        return self._t(
-            "这台 HA 还没有云端签名凭据，请在下面一并填写 HDL 应用 AppKey 与签名密钥。",
-            "This HA has no cloud signing credentials yet. Fill in the HDL AppKey and signing secret below.",
         )
 
     async def _apply_cloud_key(self) -> None:

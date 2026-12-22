@@ -64,12 +64,10 @@
       },
       "auth_cloud": {
         "title": "Step 1 of 3 - Sign in to HDL",
-        "description": "Sign in with your HDL App account. {sign_note}",
+        "description": "Sign in with your HDL App account.",
         "data": {
           "account": "HDL account (phone / e-mail)",
-          "password": "Enter password",
-          "cloud_app_key": "HDL AppKey (optional)",
-          "cloud_app_secret": "Signing secret (optional)"
+          "password": "Enter password"
         }
       }
     },

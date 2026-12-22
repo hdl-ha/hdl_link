@@ -19,6 +19,9 @@ CRED_FILE = "hdl_link_cloud.json"
 ENV_APP_KEY = "HDL_CLOUD_APP_KEY"
 ENV_APP_SECRET = "HDL_CLOUD_APP_SECRET"
 
+DEFAULT_APP_KEY = "HDL-STUDIO-SYSTEM"
+DEFAULT_APP_SECRET = "SeJ8Y88vbakcnvHDG1tDUqzLWYstuO"
+
 
 CENTRE_URL = "https://nearest.hdlcontrol.com"
 DEFAULT_REGION_URL = "https://china-gateway.hdlcontrol.com"
@@ -73,25 +76,24 @@ def load_credentials(config_dir: str | None) -> tuple[str, str]:
     app_secret = os.environ.get(ENV_APP_SECRET, "").strip()
     if app_key and app_secret:
         return app_key, app_secret
-    if not config_dir:
-        return "", ""
-    cache_key = str(config_dir)
+    cache_key = str(config_dir or "")
     if cache_key in _CRED_CACHE:
         return _CRED_CACHE[cache_key]
-    path = os.path.join(config_dir, CRED_FILE)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
-        _CRED_CACHE[cache_key] = ("", "")
-        return "", ""
-    if not isinstance(data, dict):
-        _CRED_CACHE[cache_key] = ("", "")
-        return "", ""
-    creds = (
-        str(data.get("app_key") or "").strip(),
-        str(data.get("app_secret") or "").strip(),
-    )
+    creds: tuple[str, str] = ("", "")
+    if config_dir:
+        path = os.path.join(config_dir, CRED_FILE)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            data = None
+        if isinstance(data, dict):
+            creds = (
+                str(data.get("app_key") or "").strip(),
+                str(data.get("app_secret") or "").strip(),
+            )
+    if not (creds[0] and creds[1]):
+        creds = (DEFAULT_APP_KEY, DEFAULT_APP_SECRET)
     _CRED_CACHE[cache_key] = creds
     return creds
 
@@ -267,8 +269,9 @@ class HdlCloud:
 
 
         if not self._app_key or not self._app_secret:
-            if hass is not None and read_creds:
-                self._app_key, self._app_secret = load_credentials(hass.config.config_dir)
+            if read_creds:
+                config_dir = getattr(getattr(hass, "config", None), "config_dir", None)
+                self._app_key, self._app_secret = load_credentials(str(config_dir) if config_dir else None)
         self._token = ""
         self._account = ""
         self._expires_at = 0.0
@@ -352,12 +355,12 @@ class HdlCloud:
     def _require_credentials(self) -> None:
 
         if not self._app_key or not self._app_secret:
-            if self._hass is not None:
-                self._app_key, self._app_secret = load_credentials(self._hass.config.config_dir)
+            config_dir = getattr(getattr(self._hass, "config", None), "config_dir", None)
+            self._app_key, self._app_secret = load_credentials(str(config_dir) if config_dir else None)
         if not self._app_key or not self._app_secret:
             raise HdlCloudError(
                 "cloud_not_configured",
-                f"缺少签名凭据：请在配置目录放置 {CRED_FILE}，或设置 {ENV_APP_KEY} / {ENV_APP_SECRET}",
+                f"缺少签名凭据：请设置 {ENV_APP_KEY} / {ENV_APP_SECRET}，或在配置目录放置 {CRED_FILE}",
             )
 
     def _signed(self, params: dict[str, Any]) -> dict[str, Any]:
