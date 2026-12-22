@@ -243,7 +243,7 @@ async def _tcp_scan(hosts: list[str], timeout: float, port: int) -> list[Gateway
 
     async def guarded(host: str) -> None:
         async with sem:
-            if await _port_open(host, port, min(1.5, timeout)):
+            if await _port_open(host, port, min(2.0, timeout)):
                 open_hosts.append(host)
 
     tasks = [asyncio.create_task(guarded(h)) for h in hosts]
