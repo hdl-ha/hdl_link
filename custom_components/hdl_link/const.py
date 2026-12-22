@@ -273,4 +273,4 @@ ON_VALUES: Final = ("on", "true", "1", "open", "active")
 READ_BATCH: Final = 40
 CONNECT_TIMEOUT: Final = 12
 SCAN_CONCURRENCY: Final = 64
-SCAN_TIMEOUT: Final = 2.0
+SCAN_TIMEOUT: Final = 3.5
