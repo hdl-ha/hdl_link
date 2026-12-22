@@ -57,7 +57,7 @@
       },
       "gateway": {
         "title": "Step 2 of 3 - Choose a gateway",
-        "description": "{account_note}\n\nSelect the gateway to add from the LAN scan results.",
+        "description": "{account_note}\n\n{scan_note}",
         "data": {
           "gateway": "Discovered gateways"
         }

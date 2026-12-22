@@ -60,6 +60,8 @@ LOGGER = logging.getLogger(__name__)
 
 MANUAL_HOST = "__manual__"
 
+RESCAN = "__rescan__"
+
 
 BACK_FIELD = "back"
 
@@ -315,6 +317,9 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
             if picked == BACK_STEP:
                 return await self.async_step_auth_cloud()
+            if picked == RESCAN:
+                self._found = None
+                return await self.async_step_gateway()
             if picked == MANUAL_HOST:
                 return await self.async_step_manual()
             if not picked:
@@ -335,6 +340,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             if gateway.model and gateway.model != gateway.name:
                 label += f" · {gateway.model}"
             options.append(selector.SelectOptionDict(value=gateway.host, label=label))
+        options.append(selector.SelectOptionDict(value=RESCAN, label="🔄 重新扫描局域网"))
         options.append(selector.SelectOptionDict(value=MANUAL_HOST, label="手动输入网关 IP / 网段"))
         options.append(selector.SelectOptionDict(value=BACK_STEP, label="← 返回上一步（换账号重新登录）"))
 
@@ -352,7 +358,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="gateway",
             data_schema=schema,
             errors=errors,
-            description_placeholders={"account_note": self._account_note()},
+            description_placeholders={"account_note": self._account_note(), "scan_note": self._scan_note()},
         )
 
     async def _async_connect(self, host: str, errors: dict[str, str]) -> ConfigFlowResult | None:
@@ -894,6 +900,18 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         return self._t(
             "未登录 HDL 账号：这台网关只能手动填密钥或先跳过。",
             "Not signed in to HDL: for this gateway you can only enter the key manually or skip.",
+        )
+
+    def _scan_note(self) -> str:
+
+        if self._found:
+            return self._t(
+                "从局域网扫描结果中选择要接入的网关。",
+                "Pick the gateway to add from the LAN scan results.",
+            )
+        return self._t(
+            "局域网扫描没有发现网关。可以点「🔄 重新扫描局域网」再试，或选「手动输入网关 IP / 网段」填一个网段（例如 192.168.10.0/24）。",
+            "The LAN scan found no gateway. Use “🔄 Rescan LAN” to retry, or choose “Enter gateway IP / subnet manually” and give a subnet such as 192.168.10.0/24.",
         )
 
     async def _finish(self) -> ConfigFlowResult:

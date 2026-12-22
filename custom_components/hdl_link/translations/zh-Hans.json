@@ -57,7 +57,7 @@
       },
       "gateway": {
         "title": "第 2 / 3 步 · 选择网关",
-        "description": "{account_note}\n\n从局域网扫描结果中选择要接入的网关。",
+        "description": "{account_note}\n\n{scan_note}",
         "data": {
           "gateway": "发现到的网关"
         }
