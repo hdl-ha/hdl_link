@@ -64,10 +64,12 @@
       },
       "auth_cloud": {
         "title": "第 1 / 3 步 · 登录 HDL 账号",
-        "description": "使用 HDL App 的账号登录。",
+        "description": "使用 HDL App 的账号登录。 {sign_note}",
         "data": {
           "account": "HDL 账号（手机号 / 邮箱）",
-          "password": "输入密码"
+          "password": "输入密码",
+          "cloud_app_key": "HDL 应用 AppKey（可选）",
+          "cloud_app_secret": "签名密钥（可选）"
         }
       }
     },

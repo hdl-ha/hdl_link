@@ -24,6 +24,9 @@ CONF_SCENES: Final = "scenes"
 CONF_POLL_INTERVAL: Final = "poll_interval"
 CONF_LOCAL_SECRET: Final = "local_secret"
 
+CONF_CLOUD_APP_KEY: Final = "cloud_app_key"
+CONF_CLOUD_APP_SECRET: Final = "cloud_app_secret"
+
 
 CONF_VAD_ENABLED: Final = "vad_enabled"
 CONF_VAD_DEVICE_NAME: Final = "vad_device_name"

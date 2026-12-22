@@ -17,6 +17,8 @@ from homeassistant.helpers import device_registry as dr
 
 from . import websocket_api as hdl_ws
 from .const import (
+    CONF_CLOUD_APP_KEY,
+    CONF_CLOUD_APP_SECRET,
     CONF_ENTITIES,
     CONF_GW_ID,
     CONF_HOME_ID,
@@ -380,7 +382,15 @@ async def _async_collect_space(
 
     home_id = str(entry.data.get(CONF_HOME_ID) or entry.data.get(CONF_GW_ID) or "").strip()
     platform_home = entry.data.get(CONF_HOME_ID)
-    client = await async_load_session(hass) if platform_home else None
+    client = (
+        await async_load_session(
+            hass,
+            str(entry.data.get(CONF_CLOUD_APP_KEY) or ""),
+            str(entry.data.get(CONF_CLOUD_APP_SECRET) or ""),
+        )
+        if platform_home
+        else None
+    )
 
     rows: list[dict] = []
     if client is not None:

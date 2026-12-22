@@ -247,18 +247,26 @@ def bindings_from_devices(
 class HdlCloud:
 
 
-    def __init__(self, hass: HomeAssistant | None = None, *, read_creds: bool = True) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant | None = None,
+        *,
+        read_creds: bool = True,
+        app_key: str = "",
+        app_secret: str = "",
+    ) -> None:
 
         self._hass = hass
         self._session = async_get_clientsession(hass) if hass is not None else None
         self._relaxed: aiohttp.ClientSession | None = None
         self._region = DEFAULT_REGION_URL
-        self._app_key = ""
-        self._app_secret = ""
+        self._app_key = str(app_key or "").strip()
+        self._app_secret = str(app_secret or "").strip()
 
 
-        if hass is not None and read_creds:
-            self._app_key, self._app_secret = load_credentials(hass.config.config_dir)
+        if not self._app_key or not self._app_secret:
+            if hass is not None and read_creds:
+                self._app_key, self._app_secret = load_credentials(hass.config.config_dir)
         self._token = ""
         self._account = ""
         self._expires_at = 0.0
@@ -285,8 +293,10 @@ class HdlCloud:
         }
 
     @classmethod
-    def from_state(cls, hass: HomeAssistant | None, state: dict[str, Any]) -> "HdlCloud":
-        client = cls(hass, read_creds=False)
+    def from_state(
+        cls, hass: HomeAssistant | None, state: dict[str, Any], *, app_key: str = "", app_secret: str = ""
+    ) -> "HdlCloud":
+        client = cls(hass, read_creds=False, app_key=app_key, app_secret=app_secret)
         client._account = str(state.get("account") or "")
         client._token = str(state.get("token") or "")
         client._expires_at = float(state.get("expires_at") or 0)
@@ -509,7 +519,9 @@ def pick_house(houses: list[dict[str, Any]], home_id: Any) -> dict[str, Any] | N
     return houses[0] if len(houses) == 1 else None
 
 
-async def async_load_session(hass: HomeAssistant) -> HdlCloud | None:
+async def async_load_session(
+    hass: HomeAssistant, app_key: str = "", app_secret: str = ""
+) -> HdlCloud | None:
 
     store = Store(hass, STORE_VERSION, STORE_KEY)
     try:
@@ -520,7 +532,7 @@ async def async_load_session(hass: HomeAssistant) -> HdlCloud | None:
     LOGGER.debug("已读取云端会话: %s", store.path)
     if not isinstance(state, dict) or not state.get("token"):
         return None
-    client = HdlCloud.from_state(hass, state)
+    client = HdlCloud.from_state(hass, state, app_key=app_key, app_secret=app_secret)
     if client.is_valid():
         return client
     LOGGER.info("HDL 云端令牌已过期，需要重新登录")

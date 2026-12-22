@@ -14,6 +14,8 @@ from homeassistant.data_entry_flow import SectionConfig, section
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_CLOUD_APP_KEY,
+    CONF_CLOUD_APP_SECRET,
     CONF_ENTITIES,
     CONF_GW_ID,
     CONF_GW_NAME,
@@ -47,6 +49,7 @@ from .cloud import (
     async_load_session,
     async_save_session,
     async_warm_credentials,
+    load_credentials,
     pick_house,
 )
 from .discovery import LAST_SCAN, async_scan, expand_hosts
@@ -274,6 +277,8 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
         self._cloud_account: str = ""
         self._cloud_password: str = ""
+        self._cloud_app_key: str = ""
+        self._cloud_app_secret: str = ""
         self._cloud_client: HdlCloud | None = None
 
         self._key_state: str = ""
@@ -282,12 +287,19 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
 
         session = await async_load_session(self.hass) if not user_input else None
-        if session is not None:
+        if session is not None and self._has_sign_credentials():
             self._cloud_client = session
             self._cloud_account = session.account
             LOGGER.info("复用 HDL 云端令牌（账号 %s），无需重新登录", session.account)
             return await self.async_step_gateway()
         return await self.async_step_auth_cloud()
+
+    def _has_sign_credentials(self) -> bool:
+        if self._cloud_app_key and self._cloud_app_secret:
+            return True
+        config_dir = getattr(getattr(self.hass, "config", None), "config_dir", None)
+        key, secret = load_credentials(str(config_dir) if config_dir else None)
+        return bool(key and secret)
 
     async def async_step_gateway(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
 
@@ -738,14 +750,25 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             account = str(user_input.get(CONF_CLOUD_ACCOUNT) or "").strip()
             password = str(user_input.get(CONF_CLOUD_PASSWORD) or "")
+            app_key = str(user_input.get(CONF_CLOUD_APP_KEY) or "").strip()
+            app_secret = str(user_input.get(CONF_CLOUD_APP_SECRET) or "").strip()
+            if app_key and app_secret:
+                self._cloud_app_key = app_key
+                self._cloud_app_secret = app_secret
 
             self._cloud_account = account
             if not account or not password:
                 errors["base"] = "cloud_need_credentials"
+            elif not self._has_sign_credentials():
+                errors["base"] = "cloud_not_configured"
             else:
                 try:
                     await async_warm_credentials(self.hass)
-                    client = HdlCloud(self.hass)
+                    client = HdlCloud(
+                        self.hass,
+                        app_key=self._cloud_app_key,
+                        app_secret=self._cloud_app_secret,
+                    )
                     await client.async_login(account, password)
                 except HdlCloudError as err:
                     LOGGER.warning("HDL 云端登录失败: %s %s", err.code, err.message)
@@ -758,19 +781,34 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         return self._auth_cloud_form(errors)
 
     def _auth_cloud_form(self, errors: dict[str, str]) -> ConfigFlowResult:
+        fields: dict[Any, Any] = {
+            vol.Required(CONF_CLOUD_ACCOUNT, default=self._cloud_account): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT)
+            ),
+            vol.Required(CONF_CLOUD_PASSWORD): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            ),
+        }
+        if not self._has_sign_credentials():
+            fields[vol.Optional(CONF_CLOUD_APP_KEY, default=self._cloud_app_key)] = selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT)
+            )
+            fields[vol.Optional(CONF_CLOUD_APP_SECRET, default=self._cloud_app_secret)] = selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            )
         return self.async_show_form(
             step_id=AUTH_CLOUD,
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_CLOUD_ACCOUNT, default=self._cloud_account): selector.TextSelector(
-                        selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT)
-                    ),
-                    vol.Required(CONF_CLOUD_PASSWORD): selector.TextSelector(
-                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-                    ),
-                }
-            ),
+            data_schema=vol.Schema(fields),
             errors=errors,
+            description_placeholders={"sign_note": self._sign_note()},
+        )
+
+    def _sign_note(self) -> str:
+        if self._has_sign_credentials():
+            return ""
+        return self._t(
+            "这台 HA 还没有云端签名凭据，请在下面一并填写 HDL 应用 AppKey 与签名密钥。",
+            "This HA has no cloud signing credentials yet. Fill in the HDL AppKey and signing secret below.",
         )
 
     async def _apply_cloud_key(self) -> None:
@@ -901,6 +939,11 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_POLL_INTERVAL: DEFAULT_POLL_INTERVAL,
             CONF_LOCAL_SECRET: self._local_secret,
             CONF_HOME_ID: self._info.home_id,
+            **(
+                {CONF_CLOUD_APP_KEY: self._cloud_app_key, CONF_CLOUD_APP_SECRET: self._cloud_app_secret}
+                if self._cloud_app_key and self._cloud_app_secret
+                else {}
+            ),
         }
 
 
@@ -1507,11 +1550,21 @@ class HdlLinkOptionsFlow(OptionsFlow):
                 return str(home.get("homeId") or "").strip()
         return ""
 
+    def _entry_creds(self) -> tuple[str, str]:
+        return (
+            str(self.config_entry.data.get(CONF_CLOUD_APP_KEY) or ""),
+            str(self.config_entry.data.get(CONF_CLOUD_APP_SECRET) or ""),
+        )
+
+    def _entry_cred_kwargs(self) -> dict[str, str]:
+        key, secret = self._entry_creds()
+        return {"app_key": key, "app_secret": secret}
+
     async def async_step_cloud(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
 
         errors: dict[str, str] = {}
         if not user_input and self._cloud_client is None:
-            session = await async_load_session(self.hass)
+            session = await async_load_session(self.hass, *self._entry_creds())
             if session is not None:
                 self._cloud_client = session
                 self._cloud_account = session.account
@@ -1529,7 +1582,7 @@ class HdlLinkOptionsFlow(OptionsFlow):
             else:
                 try:
                     await async_warm_credentials(self.hass)
-                    client = HdlCloud(self.hass)
+                    client = HdlCloud(self.hass, **self._entry_cred_kwargs())
                     await client.async_login(account, password)
                 except HdlCloudError as err:
                     LOGGER.warning("HDL 云端登录失败: %s %s", err.code, err.message)
