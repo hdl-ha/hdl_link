@@ -171,6 +171,17 @@ const CSS = `
     z-index: 3;
   }
   .lbl.sel { border-color: color-mix(in srgb, #3a78b4 70%, transparent); color: var(--ui-cool); }
+  .lbl.alarm {
+    border-color: color-mix(in srgb, #ff4d4f 80%, transparent);
+    color: color-mix(in srgb, #ff5b5d 82%, var(--ui-ink));
+    background: color-mix(in srgb, #ff4d4f 14%, var(--ui-glass));
+    z-index: 5;
+    animation: alarmPulse 1.5s ease-in-out infinite;
+  }
+  @keyframes alarmPulse {
+    0%, 100% { box-shadow: 0 1px 4px var(--ui-shadow), 0 0 0 0 rgba(255, 77, 79, 0); }
+    50% { box-shadow: 0 1px 4px var(--ui-shadow), 0 0 0 4px rgba(255, 77, 79, .22); }
+  }
 
   .lbl.room {
     background: color-mix(in srgb, var(--ui-glass) 64%, transparent);
@@ -256,6 +267,50 @@ const CSS = `
     background: var(--ui-glass-soft); border: 1px solid var(--ui-brd); }
   .chip.on { color: var(--ui-accent); border-color: color-mix(in srgb, var(--ui-warm) 45%, transparent); background: var(--ui-accent-soft); }
   .chip.cool.on { color: var(--ui-cool); border-color: color-mix(in srgb, #4a96b2 45%, transparent); background: var(--ui-cool-soft); }
+
+  .alerts {
+    position: absolute; right: 16px; top: 108px; width: 248px; z-index: 16;
+    padding: 10px 12px 9px; border-radius: 12px;
+    background: color-mix(in srgb, var(--ui-bg2) 90%, transparent);
+    border: 1px solid color-mix(in srgb, #ff4d4f 40%, var(--ui-brd2));
+    box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .78), 0 0 0 1px rgba(255, 77, 79, .08);
+    backdrop-filter: blur(10px);
+    transition: opacity .22s ease, transform .22s ease;
+    pointer-events: auto;
+  }
+  .alerts.pre { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+  .alerts .ahead { display: flex; align-items: center; gap: 7px; }
+  .alerts .ahead b { font-size: 12px; font-weight: 700; letter-spacing: .02em;
+    color: color-mix(in srgb, #ff5b5d 78%, var(--ui-ink)); }
+  .alerts .anum {
+    min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;
+    background: #ff4d4f; color: #fff; font-size: 10.5px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 8px rgba(255, 77, 79, .55);
+  }
+  .alerts .aclose {
+    margin-left: auto; font-style: normal; font-size: 13px; line-height: 1;
+    color: var(--ui-ink2); cursor: pointer; padding: 2px 5px; border-radius: 6px;
+  }
+  .alerts .aclose:hover { color: var(--ui-ink); background: var(--ui-brd2); }
+  .alerts .alist { margin-top: 8px; display: flex; flex-direction: column; gap: 6px;
+    max-height: 236px; overflow: auto; }
+  .alerts .aitem {
+    display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 8px;
+    background: color-mix(in srgb, #ff4d4f 9%, transparent);
+    border: 1px solid color-mix(in srgb, #ff4d4f 22%, transparent);
+    cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .alerts .aitem:hover {
+    background: color-mix(in srgb, #ff4d4f 17%, transparent);
+    border-color: color-mix(in srgb, #ff4d4f 46%, transparent);
+  }
+  .alerts .aitem i { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
+    background: #ff4d4f; box-shadow: 0 0 6px rgba(255, 77, 79, .85); }
+  .alerts .aitem .an { flex: 1 1 auto; min-width: 0; font-size: 11.5px; color: var(--ui-ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .alerts .aitem .ar { flex: 0 0 auto; font-size: 10px; color: var(--ui-ink2); }
+  .wrap.sided .alerts { opacity: 0; pointer-events: none; transform: translateY(-6px); }
   .chip.more { color: var(--ui-ink-dim); border-style: dashed; cursor: pointer; }
   .chip.more:hover { color: var(--ui-accent); border-color: color-mix(in srgb, var(--ui-warm) 50%, transparent); }
 
@@ -5248,6 +5303,7 @@ class RoomScene {
         return;
       }
       if (hot && dev.label.style.opacity === '1') {
+        dev.label.classList.toggle('alarm', !!dev.alarm);
         dev.label.classList.toggle('on', dev.on && dev.domain !== 'sensor');
         return;
       }
@@ -5297,6 +5353,7 @@ class RoomScene {
       if (!hot) placed.push({ x, y });
       dev.label.style.transform = `translate(-50%,-50%) translate3d(${x}px,${y}px,0)`;
       dev.label.style.opacity = x > -60 && x < this.width + 60 ? '1' : '0';
+      dev.label.classList.toggle('alarm', !!dev.alarm);
       dev.label.classList.toggle('on', dev.on && dev.domain !== 'sensor');
     });
   }
@@ -6587,6 +6644,8 @@ const EN_PHRASES = [
   ['场景按键', 'Scene key'],
   ['窗帘', 'Curtain'],
   ['传感器', 'Sensor'],
+  ['设备告警', 'Device alerts'],
+  ['点击定位到这台设备', 'Click to locate this device'],
   ['影音', 'Media'],
   ['空调 / 地暖', 'HVAC / floor heat'],
   ['新风 / 风扇', 'Fresh air / fan'],
@@ -6792,6 +6851,10 @@ class RoomView {
           <div class="floors"></div>
           <div class="chips"></div>
         </div>
+        <div class="alerts pre">
+          <div class="ahead"><b>设备告警</b><span class="anum">0</span><i class="aclose">×</i></div>
+          <div class="alist"></div>
+        </div>
         <div class="tools">
           <div class="seg"><i class="segv on">3D</i><i class="segp">平面</i></div>
           <div class="btn nameBtn">已命名</div>
@@ -6854,6 +6917,10 @@ class RoomView {
       meta: root.querySelector('.meta'),
       floors: root.querySelector('.floors'),
       chips: root.querySelector('.chips'),
+      alerts: root.querySelector('.alerts'),
+      anum: root.querySelector('.alerts .anum'),
+      alist: root.querySelector('.alerts .alist'),
+      aclose: root.querySelector('.alerts .aclose'),
       segv: root.querySelector('.segv'),
       segp: root.querySelector('.segp'),
       net: root.querySelector('.net'),
@@ -6903,12 +6970,22 @@ class RoomView {
     this._pendingApply = null;
     this._snapDone = false;
     this._snap = snapRead();
+    this._alarmSince = {};
+    this._alarmMute = false;
+    this._alarms = [];
+    this._alarmAt = 0;
     this._bootArm(30000);
 
     this._buildMenu();
     this._bindUi();
     this.el.status.addEventListener('click', () => this._statusRetry());
     this.el.dcard.querySelector('.dclose').addEventListener('click', () => this._closeDev());
+    if (this.el.aclose) {
+      this.el.aclose.addEventListener('click', () => {
+        this._alarmMute = true;
+        this.el.alerts.classList.add('pre');
+      });
+    }
 
     this.observer = new IntersectionObserver(
       (entries) => this.scene?.setVisible(entries[0].isIntersecting),
@@ -7788,6 +7865,7 @@ class RoomView {
     if (!this._stateAt || now - this._stateAt > 300) {
       this._stateAt = now;
       this.scene.setStates((eid) => hass.states[eid]);
+      this._syncAlarms();
     }
     if (this._devOpen && (!this._cardAt || now - this._cardAt > 800)) {
       this._cardAt = now;
@@ -8195,6 +8273,7 @@ class RoomView {
       }
     }
     this._syncHint();
+    this._syncAlarms(true);
 
     this.el.empty.textContent = !shown.length && this.onlyNamed && inFloor.length
       ? '这一层都是网关自动编号的通道 · 点右上「全部」看所有设备'
@@ -8353,6 +8432,118 @@ class RoomView {
         this._render();
       });
       wrap.appendChild(more);
+    }
+  }
+
+  _alarmOf(dev) {
+    const eid = dev && dev.entity_id;
+    if (!eid) return '';
+    const st = this.hass && this.hass.states ? this.hass.states[eid] : null;
+    if (!st || st.state !== 'on') return '';
+    if (dev.domain !== 'binary_sensor') return '';
+    const cls = String((st.attributes && st.attributes.device_class) || '');
+    if (cls !== 'problem' && cls !== 'smoke' && cls !== 'gas' && cls !== 'moisture') return '';
+    return eid;
+  }
+
+  _syncAlarms(force) {
+    const now = performance.now();
+    if (!force && this._alarmAt && now - this._alarmAt < 240) return;
+    this._alarmAt = now;
+    const since = this._alarmSince || (this._alarmSince = {});
+    const found = {};
+    const list = [];
+    const all = (this._devices || []).concat(this._unplaced || []);
+    all.forEach((dev) => {
+      const key = this._alarmOf(dev);
+      if (!key || found[key]) return;
+      found[key] = 1;
+      if (!since[key]) since[key] = Date.now();
+      list.push({ dev, since: since[key] });
+    });
+    all.forEach((dev) => {
+      if (dev && dev.entity_id) dev.alarm = !!found[dev.entity_id];
+    });
+    Object.keys(since).forEach((k) => {
+      if (!found[k]) delete since[k];
+    });
+    const prev = (this._alarms || []).map((a) => a.dev.entity_id).join('|');
+    const next = list.map((a) => a.dev.entity_id).join('|');
+    this._alarms = list;
+    if (prev === next && !force) return;
+    if (list.length && next !== prev) {
+      this._alarmMute = false;
+      this._status(`${list.length} 处设备告警 · 点右上角查看`, 'err');
+    } else if (!list.length && prev) {
+      this._statusIdle();
+    }
+    this._renderAlerts();
+    if (this.scene) {
+      this.scene._updateLabels();
+      this.scene.wake();
+    }
+  }
+
+  _roomNameOf(dev) {
+    if (dev.room && dev.room.name) return dev.room.name;
+    const rid = dev.room_id;
+    if (!rid) return '';
+    const r = (this._allRooms || []).find((x) => x.id === rid);
+    return r ? r.name : '';
+  }
+
+  _renderAlerts() {
+    if (!this.el || !this.el.alerts) return;
+    const list = this._alarms || [];
+    this.el.anum.textContent = String(list.length);
+    this.el.alist.innerHTML = '';
+    list.forEach((a) => {
+      const d = a.dev;
+      const item = document.createElement('div');
+      item.className = 'aitem';
+      item.title = '点击定位到这台设备';
+      const dot = document.createElement('i');
+      const nm = document.createElement('span');
+      nm.className = 'an';
+      nm.dataset.raw = '1';
+      nm.textContent = d.name || d.entity_id || '设备';
+      const rm = document.createElement('span');
+      rm.className = 'ar';
+      rm.dataset.raw = '1';
+      rm.textContent = this._roomNameOf(d);
+      item.appendChild(dot);
+      item.appendChild(nm);
+      item.appendChild(rm);
+      item.addEventListener('click', () => this._gotoAlarm(d));
+      this.el.alist.appendChild(item);
+    });
+    this.el.alerts.classList.toggle('pre', !list.length || this._alarmMute);
+  }
+
+  async _gotoAlarm(dev) {
+    if (!dev) return;
+    const fid = dev.floor_id;
+    if (fid && !this._allFloors && (!this._floor || this._floor.id !== fid)) {
+      try {
+        await this._switchFloor(fid);
+      } catch (_e) {
+      }
+    }
+    let target = (this.scene && this.scene.devices ? this.scene.devices : []).find(
+      (d) => d.entity_id === dev.entity_id
+    );
+    if (!target) {
+      if (this.onlyNamed) this.onlyNamed = false;
+      this._render();
+      target = (this.scene && this.scene.devices ? this.scene.devices : []).find(
+        (d) => d.entity_id === dev.entity_id
+      );
+    }
+    if (target) {
+      this._openDev(target);
+      this._status(`${target.name || target.entity_id} · 告警中`, 'err');
+    } else {
+      this._status('这台告警设备不在当前视图 · 检查楼层或筛选', '');
     }
   }
 
