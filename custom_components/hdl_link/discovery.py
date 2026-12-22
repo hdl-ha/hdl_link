@@ -223,21 +223,50 @@ async def _probe(host: str, port: int, timeout: float) -> GatewayInfo | None:
         return None
 
 
+async def _port_open(host: str, port: int, timeout: float) -> bool:
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+    except (OSError, asyncio.TimeoutError):
+        return False
+    writer.close()
+    try:
+        await writer.wait_closed()
+    except Exception:
+        pass
+    return True
+
+
 async def _tcp_scan(hosts: list[str], timeout: float, port: int) -> list[GatewayInfo]:
     sem = asyncio.Semaphore(SCAN_CONCURRENCY)
+    open_hosts: list[str] = []
     results: list[GatewayInfo] = []
 
     async def guarded(host: str) -> None:
         async with sem:
-            info = await _probe(host, port, SCAN_TIMEOUT)
-            if info is not None and info.oid and all(info.oid != x.oid for x in results):
-                results.append(info)
+            if await _port_open(host, port, min(1.5, timeout)):
+                open_hosts.append(host)
 
     tasks = [asyncio.create_task(guarded(h)) for h in hosts]
     _, pending = await asyncio.wait(tasks, timeout=timeout)
     for task in pending:
         task.cancel()
-    LAST_SCAN["tcp"] = {"targets": len(hosts), "hits": len(results), "cancelled": len(pending)}
+
+    budget = max(timeout, 6.0)
+    for host in sorted(open_hosts):
+        if budget <= 0:
+            break
+        started = time.time()
+        info = await _probe(host, port, max(SCAN_TIMEOUT, 4.0))
+        budget -= time.time() - started
+        if info is not None and info.oid and all(info.oid != x.oid for x in results):
+            results.append(info)
+
+    LAST_SCAN["tcp"] = {
+        "targets": len(hosts),
+        "open": len(open_hosts),
+        "hits": len(results),
+        "cancelled": len(pending),
+    }
     return results
 
 
