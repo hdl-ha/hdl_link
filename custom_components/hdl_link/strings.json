@@ -7,7 +7,7 @@
       },
       "manual": {
         "title": "Enter gateway IP or subnet",
-        "description": "Enter the LAN IP of the HDL main gateway (MGWIP / LINK gateway), or a subnet to probe, e.g. 192.168.1.0/24.",
+        "description": "{manual_note}",
         "data": {
           "host": "Gateway IP or subnet",
           "back": "Back (turn it on, then submit)"

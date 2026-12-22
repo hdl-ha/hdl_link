@@ -7,7 +7,7 @@
       },
       "manual": {
         "title": "手动输入网关 IP 或网段",
-        "description": "填 HDL 主网关（MGWIP / LINK 网关）的局域网 IP；跨网段时可填网段让集成逐个探测，例如 192.168.1.0/24。",
+        "description": "{manual_note}",
         "data": {
           "host": "网关 IP 或网段",
           "back": "返回上一步（打开后点提交）"

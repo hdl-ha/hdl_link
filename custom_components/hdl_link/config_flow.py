@@ -67,6 +67,8 @@ NET_STEP = "step_net"
 
 CONF_SCAN_NET = "scan_net"
 
+CONTAINER_NET = ipaddress.IPv4Network("172.16.0.0/12")
+
 
 BACK_FIELD = "back"
 
@@ -393,7 +395,10 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
                 nets.append(cidr)
         for net in local_ipv4_networks():
             cidr = str(net.network)
-            if cidr.startswith("172.17."):
+            try:
+                if ipaddress.IPv4Network(cidr).subnet_of(CONTAINER_NET):
+                    continue
+            except (TypeError, ValueError):
                 continue
             if cidr not in nets:
                 nets.append(cidr)
@@ -514,8 +519,20 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
             errors=errors,
+            description_placeholders={"manual_note": self._manual_note()},
         )
 
+    def _manual_note(self) -> str:
+
+        if not self._candidate_nets():
+            return self._t(
+                "这台 HA 没有可用的局域网网段：它多半跑在容器网络里，自动检测到的是容器内部地址。请直接填局域网网段，例如 192.168.10.0/24。",
+                "This HA has no usable LAN subnet: it is probably running on a container network, so the detected address is internal. Enter the LAN subnet directly, e.g. 192.168.10.0/24.",
+            )
+        return self._t(
+            "填 HDL 主网关的局域网 IP，或一个待探测的网段，例如 192.168.10.0/24。",
+            "Enter the LAN IP of the HDL main gateway, or a subnet to probe, e.g. 192.168.10.0/24.",
+        )
 
     @callback
     def _async_report_scan(self, hosts: list[str], diag: dict) -> None:
