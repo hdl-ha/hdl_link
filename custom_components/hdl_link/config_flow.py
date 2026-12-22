@@ -286,6 +286,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
 
+        await async_warm_credentials(self.hass)
         session = await async_load_session(self.hass) if not user_input else None
         if session is not None and self._has_sign_credentials():
             self._cloud_client = session
@@ -747,6 +748,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
 
         errors: dict[str, str] = {}
+        await async_warm_credentials(self.hass)
         if user_input is not None:
             account = str(user_input.get(CONF_CLOUD_ACCOUNT) or "").strip()
             password = str(user_input.get(CONF_CLOUD_PASSWORD) or "")
