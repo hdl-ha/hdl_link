@@ -367,10 +367,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(
-                    "gateway",
-                    default=options[0]["value"] if found else MANUAL_HOST,
-                ): selector.SelectSelector(
+                vol.Required("gateway"): selector.SelectSelector(
                     selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.DROPDOWN)
                 ),
             }
@@ -1025,6 +1022,12 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
         net = f"（网段 {self._scan_net}）" if self._scan_net else ""
         if self._found:
+            count = len(self._found)
+            if count > 1:
+                return self._t(
+                    f"扫描到 {count} 台网关{net}，请选择要接入的那一台。",
+                    f"Found {count} gateways{net}. Pick the one to add.",
+                )
             return self._t(
                 f"从局域网扫描结果{net}中选择要接入的网关。",
                 f"Pick the gateway to add from the LAN scan results{net}.",
