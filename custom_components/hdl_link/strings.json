@@ -15,7 +15,7 @@
       },
       "entities": {
         "title": "Step 3 of 3 - What to add",
-        "description": "Gateway {host}: {supported} functions, {scene_count} scenes{stats_note}.\nEach function becomes an entity in Home Assistant and each scene becomes a scene button. Picking here connects them right away, and you can add or disable them later under Configure.\n\n{key_line}{hint}",
+        "description": "Gateway {host}: {supported} functions, {scene_count} scenes{stats_note}.\nEach function becomes an entity in Home Assistant and each scene becomes a scene button. Picking here connects them right away, and you can add or disable them later under Configure.\n\n{owner_note}{key_line}{hint}",
         "menu_options": {
           "bulk_finish_both": "Add everything (functions + scenes)",
           "bulk_finish_entities": "Functions only",

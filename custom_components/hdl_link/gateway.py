@@ -34,6 +34,17 @@ def _scene_stamp() -> dict[str, str]:
     return {"id": "0", "time_stamp": str(int(time.time() * 1000))}
 
 
+UNBOUND_HOME_IDS = ("0", "0.0", "-1", "none", "null")
+
+
+def normalize_home_id(value: Any) -> str:
+
+    text = str(value or "").strip()
+    if text.lower() in UNBOUND_HOME_IDS:
+        return ""
+    return text
+
+
 @dataclass(slots=True)
 class GatewayInfo:
 
@@ -102,7 +113,7 @@ class HdlGateway:
             model=str(obj.get("device_model", "")),
             mac=str(obj.get("device_mac", "")),
             gateway_id=str(obj.get("gatewayId", "")),
-            home_id=str(obj.get("homeId", "")),
+            home_id=normalize_home_id(obj.get("homeId")),
             raw=obj,
         )
 

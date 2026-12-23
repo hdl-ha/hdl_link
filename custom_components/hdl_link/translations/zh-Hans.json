@@ -15,7 +15,7 @@
       },
       "entities": {
         "title": "第 3 / 3 步 · 选择接入范围",
-        "description": "网关 {host}：{supported} 个功能点、{scene_count} 个场景{stats_note}。\n功能点接入后成为 HA 里的实体，场景成为场景按钮；选定即开始接入，之后可在「配置」里补选或停用。\n\n{key_line}{hint}",
+        "description": "网关 {host}：{supported} 个功能点、{scene_count} 个场景{stats_note}。\n功能点接入后成为 HA 里的实体，场景成为场景按钮；选定即开始接入，之后可在「配置」里补选或停用。\n\n{owner_note}{key_line}{hint}",
         "menu_options": {
           "bulk_finish_both": "添加全部（功能点 + 场景）",
           "bulk_finish_entities": "添加全部功能点",

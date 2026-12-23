@@ -11,7 +11,7 @@ import socket
 import time
 
 from .const import DEFAULT_PORT, SCAN_CONCURRENCY, SCAN_TIMEOUT, TOPIC_GATEWAY_SEARCH, UDP_SEARCH_PORT
-from .gateway import GatewayInfo, HdlGateway
+from .gateway import GatewayInfo, HdlGateway, normalize_home_id
 
 LOGGER = logging.getLogger(__name__)
 
@@ -119,7 +119,7 @@ def _to_info(obj: dict) -> GatewayInfo | None:
         model=str(obj.get("device_model") or ""),
         mac=str(obj.get("device_mac") or ""),
         gateway_id=str(obj.get("gatewayId") or ""),
-        home_id=str(obj.get("homeId") or ""),
+        home_id=normalize_home_id(obj.get("homeId")),
         raw=obj,
     )
 

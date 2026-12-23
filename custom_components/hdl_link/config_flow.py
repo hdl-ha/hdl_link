@@ -55,7 +55,7 @@ from .cloud import (
     pick_house,
 )
 from .discovery import LAST_SCAN, async_scan, expand_hosts, local_ipv4_networks
-from .gateway import FunctionInfo, HdlGateway, GatewayInfo
+from .gateway import FunctionInfo, HdlGateway, GatewayInfo, normalize_home_id
 from .protocol import LinkError
 
 LOGGER = logging.getLogger(__name__)
@@ -178,14 +178,14 @@ async def async_load_gateway(host: str, oid: str = "") -> tuple[GatewayInfo, lis
     try:
         info = await gateway.async_connect()
 
-        home_id = str(info.raw.get("homeId") or info.home_id or "")
+        home_id = normalize_home_id(info.raw.get("homeId") or info.home_id)
         try:
             detail = await gateway.async_gateway_detail()
         except LinkError:
             detail = {}
         if isinstance(detail, dict) and detail:
             if not home_id:
-                home_id = str(detail.get("homeId") or "")
+                home_id = normalize_home_id(detail.get("homeId"))
             info.raw = {**info.raw, **detail}
         info.home_id = home_id
         functions = await gateway.async_functions()
@@ -295,6 +295,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         self._cloud_client: HdlCloud | None = None
         self._owned_homes: set[str] | None = None
         self._owned_ready = False
+        self._unverified = False
 
         self._key_state: str = ""
 
@@ -419,6 +420,12 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
                 mine.append(gateway)
         return mine, others
 
+    def _unbound(self) -> list[GatewayInfo]:
+
+        if self._owned_homes is None:
+            return []
+        return [gateway for gateway in (self._mine or []) if not gateway.home_id]
+
     def _candidate_nets(self) -> list[str]:
 
         nets: list[str] = []
@@ -497,6 +504,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_connect(self, host: str, errors: dict[str, str]) -> ConfigFlowResult | None:
 
+        self._unverified = False
         try:
             self._info, self._functions, self._scenes = await async_load_gateway(host)
         except LinkError as err:
@@ -511,19 +519,27 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         self._async_check_duplicate(self._info)
 
         await self._async_owned_homes()
-        if (
-            self._owned_homes is not None
-            and self._info.home_id
-            and self._info.home_id not in self._owned_homes
-        ):
-            LOGGER.warning(
-                "网关 %s 绑定的住宅 %s 不在账号 %s 名下，拒绝接入",
-                self._info.host,
-                self._info.home_id,
-                self._cloud_account,
-            )
-            errors["base"] = "gateway_not_owned"
-            return None
+        home_id = self._info.home_id
+        if not home_id:
+            home_id = await self._home_by_mac()
+            if home_id:
+                self._info.home_id = home_id
+        if self._owned_homes is not None:
+            if home_id and home_id not in self._owned_homes:
+                LOGGER.warning(
+                    "网关 %s 绑定的住宅 %s 不在账号 %s 名下，拒绝接入",
+                    self._info.host,
+                    home_id,
+                    self._cloud_account,
+                )
+                errors["base"] = "gateway_not_owned"
+                return None
+            if not home_id:
+                self._unverified = True
+                LOGGER.info(
+                    "网关 %s 未上报住宅，也不能按 mac 反查到住宅，无法确认归属，按允许接入处理",
+                    self._info.host,
+                )
 
         await self._apply_cloud_key()
         return await self.async_step_entities()
@@ -827,6 +843,11 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         key_line = "" if self._key_state == "auto" else self._t(
             f"密钥：{self._key_text()}\n\n", f"Key: {self._key_text()}\n\n"
         )
+        owner_note = self._t(
+            "这台网关没有绑定住宅，无法确认归属；继续接入请确认它是你自己的网关。\n\n",
+            "This gateway is not bound to a home, so ownership could not be verified. "
+            "Continue only if it is yours.\n\n",
+        ) if self._unverified else ""
         return {
             "host": self._info.host,
             "oid": self._info.oid,
@@ -839,6 +860,7 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             "e_total": str(len(supported)),
             "s_chosen": str(n_s),
             "s_total": str(len(scene_options)),
+            "owner_note": owner_note,
             "key_line": key_line,
             "hint": hint,
         }
@@ -940,6 +962,8 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
                 else:
                     self._cloud_client = client
                     self._cloud_account = account
+                    self._owned_homes = None
+                    self._owned_ready = False
                     await async_save_session(self.hass, client)
                     return await self.async_step_gateway()
         return self._auth_cloud_form(errors)
@@ -1078,6 +1102,8 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         net = f"（网段 {self._scan_net}）" if self._scan_net else ""
         mine = len(self._mine)
         others = len(self._others)
+        unbound = len(self._unbound())
+        owned = mine - unbound
         total = mine + others
         if total:
             if not mine:
@@ -1086,6 +1112,20 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
                     "请点「← 返回上一步」换成绑定了这些网关的账号再登录。",
                     f"Found {total} gateways{net}, none of them is bound to {self._mask_account()}. "
                     "Go back and sign in with the account these gateways belong to.",
+                )
+            if unbound:
+                if owned:
+                    return self._t(
+                        f"扫描到 {total} 台网关{net}，其中 {owned} 台属于当前账号、{unbound} 台没有绑定住宅，"
+                        "请选择要接入的那一台。",
+                        f"Found {total} gateways{net}; {owned} belong to the signed-in account and "
+                        f"{unbound} are not bound to any home. Pick the one to add.",
+                    )
+                return self._t(
+                    f"扫描到 {total} 台网关{net}，其中 {unbound} 台没有绑定住宅、无法确认归属；"
+                    "确认这些是你自己的网关后再选。",
+                    f"Found {total} gateways{net}; {unbound} of them are not bound to a home, so ownership "
+                    "cannot be verified. Pick one only if it is yours.",
                 )
             if others:
                 return self._t(
