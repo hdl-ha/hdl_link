@@ -119,6 +119,7 @@ def _to_info(obj: dict) -> GatewayInfo | None:
         model=str(obj.get("device_model") or ""),
         mac=str(obj.get("device_mac") or ""),
         gateway_id=str(obj.get("gatewayId") or ""),
+        home_id=str(obj.get("homeId") or ""),
         raw=obj,
     )
 

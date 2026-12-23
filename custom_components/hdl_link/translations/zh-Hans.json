@@ -85,6 +85,7 @@
       "need_host": "请填写网关地址。",
       "invalid_host": "填写的地址无法识别，请填 IP（如 192.168.1.10）或网段（如 192.168.1.0/24）。",
       "wrong_gateway": "这个地址上是另一台 HDL 网关（网关编号不一致）。请填写原网关的新地址，或改用「添加网关」接入这台新网关。",
+      "gateway_not_owned": "这台网关绑定的住宅不在当前登录账号下。请换成绑定该网关的账号登录，或让业主把这个账号加入该住宅。",
       "cloud_need_credentials": "请填写 HDL 账号与密码",
       "cloud_auth_failed": "HDL 账号或密码不正确",
       "cloud_unavailable": "连不上 HDL 云端，请检查外网后重试",

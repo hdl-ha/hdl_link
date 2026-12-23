@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 from typing import Any
@@ -284,12 +285,16 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         self._local_secret: str = ""
         self._found: list[GatewayInfo] | None = None
         self._scan_net: str = ""
+        self._mine: list[GatewayInfo] = []
+        self._others: list[GatewayInfo] = []
 
         self._cloud_account: str = ""
         self._cloud_password: str = ""
         self._cloud_app_key: str = ""
         self._cloud_app_secret: str = ""
         self._cloud_client: HdlCloud | None = None
+        self._owned_homes: set[str] | None = None
+        self._owned_ready = False
 
         self._key_state: str = ""
 
@@ -350,10 +355,14 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if self._found is None:
             self._found = await async_scan([])
-        found = self._found
+        await self._async_owned_homes()
+        found = self._found or []
+        mine, others = self._split_owned(found)
+        self._mine = mine
+        self._others = others
 
         options = []
-        for gateway in found:
+        for gateway in mine:
             label = f"{gateway.name} · {gateway.host}"
 
             if gateway.model and gateway.model != gateway.name:
@@ -378,6 +387,37 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
             description_placeholders={"account_note": self._account_note(), "scan_note": self._scan_note()},
         )
+
+    async def _async_owned_homes(self) -> set[str] | None:
+        if self._owned_ready:
+            return self._owned_homes
+        self._owned_ready = True
+        client = self._cloud_client
+        if client is None or not client.is_valid():
+            return None
+        try:
+            houses = await asyncio.wait_for(client.async_houses(), timeout=15)
+        except (HdlCloudError, asyncio.TimeoutError):
+            LOGGER.info("读取账号住宅列表失败，跳过网关归属校验")
+            return None
+        homes = {str(house.get("home_id") or "").strip() for house in houses}
+        homes.discard("")
+        self._owned_homes = homes
+        LOGGER.info("账号 %s 名下住宅 %s 个", self._cloud_account, len(homes))
+        return homes
+
+    def _split_owned(self, found: list[GatewayInfo]) -> tuple[list[GatewayInfo], list[GatewayInfo]]:
+        owned = self._owned_homes
+        if owned is None:
+            return list(found), []
+        mine: list[GatewayInfo] = []
+        others: list[GatewayInfo] = []
+        for gateway in found:
+            if gateway.home_id and gateway.home_id not in owned:
+                others.append(gateway)
+            else:
+                mine.append(gateway)
+        return mine, others
 
     def _candidate_nets(self) -> list[str]:
 
@@ -469,6 +509,21 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
             errors["base"] = "no_functions"
             return None
         self._async_check_duplicate(self._info)
+
+        await self._async_owned_homes()
+        if (
+            self._owned_homes is not None
+            and self._info.home_id
+            and self._info.home_id not in self._owned_homes
+        ):
+            LOGGER.warning(
+                "网关 %s 绑定的住宅 %s 不在账号 %s 名下，拒绝接入",
+                self._info.host,
+                self._info.home_id,
+                self._cloud_account,
+            )
+            errors["base"] = "gateway_not_owned"
+            return None
 
         await self._apply_cloud_key()
         return await self.async_step_entities()
@@ -1021,12 +1076,36 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
     def _scan_note(self) -> str:
 
         net = f"（网段 {self._scan_net}）" if self._scan_net else ""
-        if self._found:
-            count = len(self._found)
-            if count > 1:
+        mine = len(self._mine)
+        others = len(self._others)
+        total = mine + others
+        if total:
+            if not mine:
+                names = "、".join(f"{gateway.name} · {gateway.host}" for gateway in self._others)
                 return self._t(
-                    f"扫描到 {count} 台网关{net}，请选择要接入的那一台。",
-                    f"Found {count} gateways{net}. Pick the one to add.",
+                    f"扫描到 {total} 台网关{net}，但都不在账号 {self._mask_account()} 名下（{names}）。"
+                    "请点「← 返回上一步」换成绑定了这些网关的账号再登录。",
+                    f"Found {total} gateways{net}, none of them is bound to {self._mask_account()} ({names}). "
+                    "Go back and sign in with the account these gateways belong to.",
+                )
+            if others:
+                names = "、".join(f"{gateway.name} · {gateway.host}" for gateway in self._others)
+                return self._t(
+                    f"扫描到 {total} 台网关{net}，其中 {mine} 台属于当前账号，请选择要接入的那一台。"
+                    f"不属于当前账号的 {others} 台已不列出（{names}），不能用这个账号添加。",
+                    f"Found {total} gateways{net}; {mine} belong to the signed-in account. Pick the one to add. "
+                    f"{others} gateways bound to other accounts were left out ({names}) and cannot be added with this account.",
+                )
+            if mine > 1:
+                return self._t(
+                    f"扫描到 {mine} 台网关{net}，请选择要接入的那一台。",
+                    f"Found {mine} gateways{net}. Pick the one to add.",
+                )
+            if self._owned_homes is None:
+                return self._t(
+                    f"从局域网扫描结果{net}中选择要接入的网关（这次没读到账号的住宅列表，未校验归属，请确认这台网关是你自己的）。",
+                    f"Pick the gateway to add from the LAN scan results{net}. The account house list could not be read, "
+                    "so ownership was not verified; make sure this gateway is yours.",
                 )
             return self._t(
                 f"从局域网扫描结果{net}中选择要接入的网关。",

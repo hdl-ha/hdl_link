@@ -85,6 +85,7 @@
       "need_host": "Enter a gateway address.",
       "invalid_host": "Unrecognized address. Use an IP (e.g. 192.168.1.10) or a subnet (e.g. 192.168.1.0/24).",
       "wrong_gateway": "A different HDL gateway answered on this address (gateway id mismatch). Enter the new address of the original gateway, or add this gateway as a new hub.",
+      "gateway_not_owned": "This gateway is bound to a house that does not belong to the signed-in account. Sign in with the account that owns it.",
       "cloud_need_credentials": "Enter both the HDL account and password",
       "cloud_auth_failed": "Wrong HDL account or password",
       "cloud_unavailable": "Cannot reach HDL Cloud, check the internet connection",

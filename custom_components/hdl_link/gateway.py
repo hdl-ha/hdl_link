@@ -102,6 +102,7 @@ class HdlGateway:
             model=str(obj.get("device_model", "")),
             mac=str(obj.get("device_mac", "")),
             gateway_id=str(obj.get("gatewayId", "")),
+            home_id=str(obj.get("homeId", "")),
             raw=obj,
         )
 
