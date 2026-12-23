@@ -1,13 +1,19 @@
-const SNAP_KEY = 'hdl_link_snap_v1';
+const SNAP_KEY = 'hdl_link_snap_v2';
+const SNAP_KEY_LEGACY = 'hdl_link_snap_v1';
+const SNAP_SITE_KEY = 'hdl_link_snap_site';
 const SNAP_TTL = 86400000;
 
 function snapRead() {
   try {
-    const raw = sessionStorage.getItem(SNAP_KEY);
+    sessionStorage.removeItem(SNAP_KEY_LEGACY);
+    const raw = localStorage.getItem(SNAP_KEY);
     if (!raw) return null;
     const obj = JSON.parse(raw);
-    if (!obj || obj.v !== 1 || !obj.data) return null;
+    if (!obj || obj.v !== 2 || !obj.data) return null;
     if (Date.now() - (obj.ts || 0) > SNAP_TTL) return null;
+    const cur = localStorage.getItem(SNAP_SITE_KEY) || '';
+    const snapSite = String((obj.data.site || {}).id || '');
+    if (cur && snapSite && cur !== snapSite) return null;
     return obj.data;
   } catch (_e) {
     return null;
@@ -16,10 +22,11 @@ function snapRead() {
 
 function snapWrite(res) {
   try {
-    sessionStorage.setItem(
+    if (!res || res.starting) return;
+    localStorage.setItem(
       SNAP_KEY,
       JSON.stringify({
-        v: 1,
+        v: 2,
         ts: Date.now(),
         data: {
           devices: res.devices || [],
@@ -33,6 +40,8 @@ function snapWrite(res) {
         },
       })
     );
+    const siteId = String((res.site || {}).id || '');
+    if (siteId) localStorage.setItem(SNAP_SITE_KEY, siteId);
   } catch (_e) {
   }
 }
@@ -7881,6 +7890,12 @@ class RoomView {
     this._loaded = true;
     try {
       const res = await this._ws({ type: WS_GET }, 6000);
+      if (res && res.starting) {
+        this._devRetry = 0;
+        this._status('集成正在启动…', '');
+        this._bootWaitReady('集成正在启动');
+        return;
+      }
       const empty =
         !res ||
         (!(Array.isArray(res.devices) && res.devices.length) &&
@@ -8384,6 +8399,10 @@ class RoomView {
       });
       this._siteId = siteId;
       this._allFloors = false;
+      try {
+        localStorage.setItem(SNAP_SITE_KEY, siteId);
+      } catch (_e) {
+      }
       if (this.scene) this.scene.allFloors = false;
       this._closeDev();
       this._apply(res);

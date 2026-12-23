@@ -75,7 +75,6 @@ def _live(item) -> bool:
 
 @callback
 def _entry_entity_ids(hass: HomeAssistant) -> list[str]:
-
     registry = er.async_get(hass)
     entity_ids: list[str] = []
     for entry in hass.config_entries.async_entries(DOMAIN):
@@ -183,6 +182,21 @@ def _site_online(hass: HomeAssistant, store: SpatialStore) -> bool | None:
     return False if known else None
 
 
+@callback
+def _still_starting(hass: HomeAssistant, store: SpatialStore) -> bool:
+
+    entries = store.site_entry_ids() or [
+        e.entry_id for e in hass.config_entries.async_entries(DOMAIN)
+    ]
+    if not entries:
+        return False
+    pool = hass.data.get(DOMAIN) or {}
+    for eid in entries:
+        if getattr(pool.get(eid), "gateway", None) is not None:
+            return False
+    return True
+
+
 def _rooms_with_counts(store: SpatialStore, payload: dict, placed: dict) -> dict:
 
     per_room: dict[str, int] = {}
@@ -248,7 +262,19 @@ async def ws_get(hass: HomeAssistant, connection, msg) -> None:
     floor_id = msg.get("floor_id")
     if floor_id:
         await store.async_floor_action("activate", floor_id, None, _site_entity_ids(hass, store))
-    await store.async_ensure(_site_entity_ids(hass, store), _retired_ids(hass, store))
+    entity_ids = _site_entity_ids(hass, store)
+    if not entity_ids and _still_starting(hass, store):
+        connection.send_result(
+            msg["id"],
+            {
+                "starting": True,
+                "site": {"id": store.site, "name": store.site_name() or "默认空间"},
+                "sites": store.sites_payload(),
+                "online": None,
+            },
+        )
+        return
+    await store.async_ensure(entity_ids, _retired_ids(hass, store))
     connection.send_result(msg["id"], _payload(hass, store))
 
 

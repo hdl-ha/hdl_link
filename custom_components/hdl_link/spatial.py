@@ -1119,6 +1119,7 @@ class SpatialStore:
 
         await self.async_load()
 
+        changed = 0
         if not self.floors:
 
 
@@ -1129,15 +1130,18 @@ class SpatialStore:
                 "active": fid,
                 "parked": [],
             }
+            changed = 1
         elif self.floor() is None:
 
             order = self.floor_order
-            if order:
+            if order and self._data.get("active") != order[0]:
                 self._data["active"] = order[0]
+                changed = 1
 
-        await self._distribute(entity_ids)
-        await self._drop_stale(entity_ids, keep)
-        await self.async_save()
+        changed += await self._distribute(entity_ids)
+        changed += await self._drop_stale(entity_ids, keep)
+        if changed:
+            await self.async_save()
         return self._data
 
     def all_devices(self) -> dict[str, tuple[str, dict]]:
@@ -1538,17 +1542,20 @@ class SpatialStore:
         if auto and eid in auto:
             auto.remove(eid)
 
-    async def _drop_stale(self, entity_ids: list[str], keep: set[str] | None = None) -> None:
+    async def _drop_stale(self, entity_ids: list[str], keep: set[str] | None = None) -> int:
         if not entity_ids:
 
 
-            return
+            return 0
         alive = set(entity_ids) | (keep or set())
+        dropped = 0
         for floor in self.floors.values():
             for room in (floor.get("rooms") or {}).values():
                 devices = room.get("devices") or {}
                 for eid in [e for e in devices if e not in alive]:
                     devices.pop(eid, None)
+                    dropped += 1
+        return dropped
 
 
     async def async_apply_template(
