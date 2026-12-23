@@ -1081,20 +1081,16 @@ class HdlLinkConfigFlow(ConfigFlow, domain=DOMAIN):
         total = mine + others
         if total:
             if not mine:
-                names = "、".join(f"{gateway.name} · {gateway.host}" for gateway in self._others)
                 return self._t(
-                    f"扫描到 {total} 台网关{net}，但都不在账号 {self._mask_account()} 名下（{names}）。"
+                    f"扫描到 {total} 台网关{net}，但都不在账号 {self._mask_account()} 名下。"
                     "请点「← 返回上一步」换成绑定了这些网关的账号再登录。",
-                    f"Found {total} gateways{net}, none of them is bound to {self._mask_account()} ({names}). "
+                    f"Found {total} gateways{net}, none of them is bound to {self._mask_account()}. "
                     "Go back and sign in with the account these gateways belong to.",
                 )
             if others:
-                names = "、".join(f"{gateway.name} · {gateway.host}" for gateway in self._others)
                 return self._t(
-                    f"扫描到 {total} 台网关{net}，其中 {mine} 台属于当前账号，请选择要接入的那一台。"
-                    f"不属于当前账号的 {others} 台已不列出（{names}），不能用这个账号添加。",
-                    f"Found {total} gateways{net}; {mine} belong to the signed-in account. Pick the one to add. "
-                    f"{others} gateways bound to other accounts were left out ({names}) and cannot be added with this account.",
+                    f"扫描到 {total} 台网关{net}，其中 {mine} 台属于当前账号，请选择要接入的那一台。",
+                    f"Found {total} gateways{net}; {mine} belong to the signed-in account. Pick the one to add.",
                 )
             if mine > 1:
                 return self._t(
